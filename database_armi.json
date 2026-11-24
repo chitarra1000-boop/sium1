@@ -1801,6 +1801,7 @@
   },
   {
     "descrizione": "Mentre il personaggio indossa questa cintura, il suo punteggio di Forza diventa 21. Se è già 21 o superiore, la cintura non ha effetto. Richiede sintonia.",
+    "ufficiale": true,
     "id": "w_1778433652876",
     "immagine": "img/cintura-della-forza-dei-giganti.jpeg",
     "nome": "Cintura della Forza dei Giganti delle Colline",
@@ -3411,6 +3412,7 @@
   },
   {
     "descrizione": "Il bastone concede un bonus di +1 al d20 durante la notte e permette di vedere in oscurità per 30 minuti una volta al giorno.",
+    "ufficiale": true,
     "id": "w_1781796509874_8446",
     "immagine": "https://dungeonedraghi.it/wp-content/uploads/2020/04/occhio-della-notte.jpg",
     "nome": "Occhio della notte",

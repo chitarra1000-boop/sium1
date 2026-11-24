@@ -8886,18 +8886,53 @@ var ICON = {
   music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'
 };
 
+/* Oggetti UFFICIALI D&D (con id 'w_' ma NON homebrew): vengono sempre mostrati anche con "Mostra Homebrew" disattivato */
+var OFFICIAL_ITEM_NAMES = (function(){
+  var list = [
+    "Bracciali dell'arciere", "Bracciali del Tiratore",
+    "Bracciali della difesa", "Bracciali di Difesa",
+    "Cintura della forza dei giganti", "Cintura della Forza dei Giganti delle Colline", "Cintura della Forza del Gigante",
+    "Cintura nanica", "Cintura del Popolo Nanico",
+    "Elmo del teletrasporto", "Elmo della Teletrasportazione",
+    "Guanti del potere orchesco", "Guanti del Potere dell'Ogre",
+    "Occhio della Notte",
+    "Pozione di Amicizia con gli Animali", "Pozione dell'Amicizia con gli Animali",
+    "Pozione di Chiaroveggenza", "Pozione della Chiaroveggenza",
+    "Pozione di Diminuzione", "Pozione della Diminuzione",
+    "Pozione di Lettura della Mente", "Pozione della Lettura della Mente",
+    "Pozione di Scalare", "Pozione dell'Arrampicata",
+    "Stivali dell'Inverno", "Stivali delle Terre d'Inverno"
+  ];
+  var set = {};
+  list.forEach(function(n){ set[_normItemName(n)] = true; });
+  return set;
+})();
+function _normItemName(s) {
+  return String(s||'').toLowerCase().replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'").normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+}
+function isHomebrewItem(w) {
+  if (!w) return false;
+  if (w.ufficiale === true) return false;
+  if (OFFICIAL_ITEM_NAMES[_normItemName(w.nome)]) return false;
+  return (w.id||'').startsWith('w_');
+}
+/* Ricerca: controlla SOLO il nome (titolo) dell'elemento */
+function matchesNameOnly(nome, q) {
+  if (!q) return true;
+  return String(nome||'').toLowerCase().indexOf(String(q).toLowerCase().trim()) >= 0;
+}
+
 function getFilteredArmi() {
   var filtered = state.armi.filter(function(w) {
     if (state.filtroTipo && w.tipo !== state.filtroTipo) return false;
     if (state.filtroValuta && w.valuta !== state.filtroValuta) return false;
     if (state.filtroRarita && w.rarita !== state.filtroRarita) return false;
-    if (!state.emporioShowHomebrew && (w.id||'').startsWith('w_')) return false;
+    if (!state.emporioShowHomebrew && isHomebrewItem(w)) return false;
 
     if (state.search) {
       var s = state.search.toLowerCase();
       var n = (w.nome||'').toLowerCase();
-      var d = (w.descrizione||'').toLowerCase();
-      if (n.indexOf(s) < 0 && d.indexOf(s) < 0) return false;
+      if (n.indexOf(s.trim()) < 0) return false;
     }
     return true;
   });
@@ -10972,7 +11007,7 @@ function renderEmporio() {
 
   var sw = document.createElement('div');
   sw.style.cssText = 'flex:1 1 200px;min-width:180px;';
-  sw.innerHTML = '<label class="field-label">Cerca per nome o descrizione</label>';
+  sw.innerHTML = '<label class="field-label">Cerca per nome...</label>';
   var swInputWrap = document.createElement('div');
   swInputWrap.className = 'search-wrap';
   swInputWrap.innerHTML = ICON.search;
@@ -11141,7 +11176,7 @@ function renderEmporioDroghe() {
   // Filter & list
   var all = (state.droghe||[]).slice().sort(function(a,b){return (a.nome||'').localeCompare(b.nome||'','it');});
   var q=(state.drogheSearch||'').toLowerCase();
-  var filtered = q ? all.filter(function(d){ return (d.nome||'').toLowerCase().includes(q)||(d.tipo||'').toLowerCase().includes(q)||(d.effetto||'').toLowerCase().includes(q); }) : all;
+  var filtered = q ? all.filter(function(d){ return matchesNameOnly(d.nome, q); }) : all;
 
   var counter = document.createElement('div');
   counter.style.cssText='padding:0.5rem 2rem;font-size:12px;color:rgba(127,255,127,0.45);letter-spacing:0.15em;';
@@ -11514,7 +11549,7 @@ function renderEmporioVeicoli() {
     var ft=state.veicoliFilterTipo;
     var filtered = all.filter(function(v){
       if (ft && (v.tipo||'') !== ft) return false;
-      if (q && !(v.nome||'').toLowerCase().includes(q) && !(v.tipo||'').toLowerCase().includes(q) && !(v.descrizione||'').toLowerCase().includes(q)) return false;
+      if (q && !matchesNameOnly(v.nome, q)) return false;
       return true;
     });
 
@@ -11553,7 +11588,7 @@ function renderEmporioVeicoli() {
     var ftP=state.veicoliFilterTipo;
     var filteredP = allP.filter(function(v){
       if (ftP && (v.tipo||'') !== ftP) return false;
-      if (qP && !(v.nome||'').toLowerCase().includes(qP) && !(v.tipo||'').toLowerCase().includes(qP) && !(v.descrizione||'').toLowerCase().includes(qP)) return false;
+      if (qP && !matchesNameOnly(v.nome, qP)) return false;
       return true;
     });
 
@@ -12057,7 +12092,7 @@ function renderEmporioArmiFuoco() {
 
   var all = (state.armiDaFuoco||[]).slice().sort(function(a,b){return (a.nome||'').localeCompare(b.nome||'','it');});
   var q = (state.armiDaFuocoSearch||'').toLowerCase();
-  var filtered = q ? all.filter(function(a){ return (a.nome||'').toLowerCase().includes(q)||(a.tipo||'').toLowerCase().includes(q)||(a.descrizione||'').toLowerCase().includes(q); }) : all;
+  var filtered = q ? all.filter(function(a){ return matchesNameOnly(a.nome, q); }) : all;
 
   if (filtered.length === 0) {
     var empty = document.createElement('div');
@@ -12625,7 +12660,7 @@ function renderEmporioCyber() {
   var ft = state.cyberFilterTipo || '';
   var fr = state.cyberFilterRarita || '';
   var filtered = all.filter(function(im){
-    if (q && !(im.nome||'').toLowerCase().includes(q) && !(im.tipoImpianto||'').toLowerCase().includes(q) && !(im.effetto||'').toLowerCase().includes(q)) return false;
+    if (q && !matchesNameOnly(im.nome, q)) return false;
     if (ft && (im.tipoImpianto||'') !== ft) return false;
     if (fr && (im.rarita||'') !== fr) return false;
     return true;
@@ -18701,7 +18736,7 @@ function renderIncantesimiAggiuntivi() {
   var swW = document.createElement('div'); swW.className = 'search-wrap'; swW.innerHTML = ICON.search;
   var swI = document.createElement('input'); swI.type = 'text'; swI.className = 'field';
   swI.id = 'inc-search-input';
-  swI.placeholder = 'nome, scuola, descrizione...'; swI.value = state.incSearch || '';
+  swI.placeholder = 'Cerca per nome...'; swI.value = state.incSearch || '';
   swI.oninput = function(){
     var pos = this.selectionStart;
     state.incSearch = this.value;
@@ -18746,7 +18781,7 @@ function renderIncantesimiAggiuntivi() {
   var filtered = all.filter(function(s){
     if (fLv !== '' && String(s.livello||0) !== fLv) return false;
     if (fCl && !(s.classi||[]).includes(fCl)) return false;
-    if (q && !((s.nome||'').toLowerCase().includes(q)||(s.scuola||'').toLowerCase().includes(q)||(s.descrizione||'').toLowerCase().includes(q))) return false;
+    if (q && !matchesNameOnly(s.nome, q)) return false;
     return true;
   });
 
