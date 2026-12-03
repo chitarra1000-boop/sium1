@@ -11910,6 +11910,26 @@ function renderVeicoloPartyForm() {
 /* ============================================================
    ARMI DA FUOCO
    ============================================================ */
+/* Sketchfab: estrae l'ID (32 caratteri esadecimali) da link pagina, link embed o codice <iframe>. Ritorna '' se non valido. */
+function _sketchfabExtractId(raw) {
+  try {
+    if (!raw || typeof raw !== 'string') return '';
+    var s = raw.trim();
+    if (!s) return '';
+    var m;
+    if (/^[0-9a-f]{32}$/i.test(s)) return s.toLowerCase();
+    /* <iframe ... src="..."> : se presente usa prima l'src, altrimenti tutto il testo incollato */
+    var src = s.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+    if (src) { m = src[1].match(/([a-f0-9]{32})/i); if (m) return m[1].toLowerCase(); }
+    m = s.match(/([a-f0-9]{32})/i);   /* link pagina, link embed o qualsiasi stringa contenente l'ID */
+    return m ? m[1].toLowerCase() : '';
+  } catch (e) { return ''; }
+}
+function _sketchfabEmbedUrl(raw) {
+  var id = _sketchfabExtractId(raw);
+  return id ? 'https://sketchfab.com/models/' + id + '/embed?autostart=1&ui_theme=dark&ui_infos=0&ui_watermark=0&ui_controls=1' : '';
+}
+
 function renderEmporioArmiFuoco() {
   var ACCENT = '#e53030';
   /* SVG pistola realistica come placeholder */
@@ -12118,7 +12138,17 @@ function renderEmporioArmiFuoco() {
   function renderSec1(arma) {
     sec1.innerHTML = '';
     var imgs = _vehicleImages(arma);
-    if (imgs.length > 0) {
+    var _embed3d = _sketchfabEmbedUrl(arma.modello3d);
+    if (_embed3d) {
+      var fr = document.createElement('iframe');
+      fr.src = _embed3d;
+      fr.title = arma.nome || 'Modello 3D';
+      fr.setAttribute('frameborder', '0');
+      fr.setAttribute('allow', 'autoplay; fullscreen; xr-spatial-tracking');
+      fr.setAttribute('allowfullscreen', '');
+      fr.style.cssText = 'position:absolute;inset:0;border:0;background:#080000;width:100%;height:100%;min-height:450px;';
+      sec1.appendChild(fr);
+    } else if (imgs.length > 0) {
       var car = _buildVehicleCarousel(imgs);
       if (car) {
         car.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;';
@@ -12309,7 +12339,7 @@ function renderArmaFuocoForm() {
   var editing=null;
   if (state.armiDaFuocoEditingId) (state.armiDaFuoco||[]).forEach(function(x){ if(x.id===state.armiDaFuocoEditingId) editing=x; });
   var _ei = editing ? (editing.immagini&&editing.immagini.length?editing.immagini.slice():(editing.immagine?[editing.immagine]:[])) : [];
-  var form={nome:editing?editing.nome:'',tipo:editing?editing.tipo:TIPI_ARMA_FUOCO[0],munizioni:editing?editing.munizioni:MUNIZIONI_ARMA[0],costo:editing?editing.costo:0,valuta:editing?editing.valuta:'mo',descrizione:editing?editing.descrizione:'',immagini:_ei};
+  var form={nome:editing?editing.nome:'',tipo:editing?editing.tipo:TIPI_ARMA_FUOCO[0],munizioni:editing?editing.munizioni:MUNIZIONI_ARMA[0],costo:editing?editing.costo:0,valuta:editing?editing.valuta:'mo',descrizione:editing?editing.descrizione:'',immagini:_ei,modello3d:(editing&&typeof editing.modello3d==='string')?editing.modello3d:''};
 
   var backdrop=document.createElement('div');
   backdrop.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:1000;display:flex;align-items:center;justify-content:center;padding:1rem;';
@@ -12365,15 +12395,29 @@ function renderArmaFuocoForm() {
   });
   mbody.appendChild(imgEditor);
 
+  /* NUOVO campo separato: Modello 3D Sketchfab (input text libero, sotto il campo immagine) */
+  var f3d=aField('MODELLO 3D SKETCHFAB','modello3d','text');
+  var f3dIn=f3d.querySelector('input'); if(f3dIn){ f3dIn.type='text'; f3dIn.placeholder='Incolla qui link Sketchfab, link embed o codice <iframe> (opzionale)'; f3dIn.autocomplete='off'; f3dIn.spellcheck=false; }
+  var f3dHint=document.createElement('div'); f3dHint.style.cssText='font-size:11px;margin-top:0.3rem;color:rgba(229,48,48,0.5);';
+  function upd3dHint(){ var v=(form.modello3d||'').trim(); if(!v){f3dHint.textContent='Vuoto: verrà mostrata l\'immagine statica.';} else if(_sketchfabExtractId(v)){f3dHint.textContent='✓ ID modello riconosciuto: '+_sketchfabExtractId(v);} else {f3dHint.textContent='⚠ ID Sketchfab (32 caratteri) non trovato: verrà mostrata l\'immagine statica.';} }
+  if(f3dIn){ f3dIn.addEventListener('input',upd3dHint); f3dIn.addEventListener('change',upd3dHint); }
+  upd3dHint(); f3d.appendChild(f3dHint);
+  mbody.appendChild(f3d);
+
   var saveBtn=document.createElement('button');
   saveBtn.style.cssText='width:100%;background:rgba(229,48,48,0.12);border:2px solid '+ACCENT+';color:'+ACCENT+';font-family:\'Courier New\',monospace;font-size:14px;font-weight:700;letter-spacing:0.1em;padding:0.75rem;cursor:pointer;text-transform:uppercase;margin-top:0.5rem;';
   saveBtn.textContent=editing?'> SALVA MODIFICHE':'> AGGIUNGI ALL\'ARSENALE';
   saveBtn.onclick=function(){
     if(!form.nome.trim()){notify('Inserisci il nome dell\'arma.','err');return;}
     var saved=Object.assign({},form,{immagini:form.immagini||[]}); delete saved.immagine;
+    var _m3dRaw=(typeof form.modello3d==='string')?form.modello3d.trim():'';
+    var _m3d=_m3dRaw?(_sketchfabExtractId(_m3dRaw)||_m3dRaw):''; /* salva l'ID pulito se riconosciuto */
+    if(_m3d) saved.modello3d=_m3d; else delete saved.modello3d; /* Firebase non accetta undefined: campo omesso se vuoto */
+    if(_m3d && !_sketchfabExtractId(_m3d)) notify('ID Sketchfab non trovato: verrà mostrata l\'immagine statica.','err');
     if(!state.armiDaFuoco) state.armiDaFuoco=[];
     if(editing){
-      state.armiDaFuoco=state.armiDaFuoco.map(function(x){return x.id===editing.id?Object.assign({},saved,{id:editing.id}):x;});
+      /* Conserva eventuali campi preesistenti non gestiti dal form */
+      state.armiDaFuoco=state.armiDaFuoco.map(function(x){ if(x.id!==editing.id) return x; var merged=Object.assign({},x,saved,{id:editing.id}); delete merged.immagine; if(!_m3d) delete merged.modello3d; return merged; });
     } else {
       state.armiDaFuoco.push(Object.assign({},saved,{id:'af_'+Date.now()}));
       state.armiDaFuocoSelectedId=state.armiDaFuoco[state.armiDaFuoco.length-1].id;
