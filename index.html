@@ -9052,6 +9052,7 @@ function renderMain() {
   }
   if(_sectionCleanup){_sectionCleanup();_sectionCleanup=null;}
   if(_tavoloRef){_tavoloRef.off('value');_tavoloRef=null;}
+  if(state.section!=='emporio'||state.emporioTab!=='veicoli') _veicoloDetail=null;
   main.innerHTML = '';
   if (state.section === 'emporio') main.appendChild(renderEmporio());
   else if (state.section === 'iniziativa') main.appendChild(renderIniziativa());
@@ -11778,8 +11779,241 @@ function _buildVehicleImageEditor(form, ACCENT) {
 }
 /* ---------------------------------- */
 
+/* ============================================================
+   VEICOLI — Modello 3D Sketchfab + vista dettaglio split-screen
+   (l'iframe viene creato SOLO nella vista dettaglio e distrutto all'uscita)
+   ============================================================ */
+var _veicoloDetail = null;   /* {id, party} — solo in memoria, non persistente */
+
+function _veicoloOpenDetail(v, isParty) {
+  _veicoloDetail = { id: v.id, party: !!isParty };
+  renderMain();
+  var mc = document.querySelector('.main-content'); if (mc) mc.scrollTop = 0;
+  try { window.scrollTo(0, 0); } catch (e) {}
+}
+function _veicoloCloseDetail() {
+  /* smonta esplicitamente l'iframe 3D per liberare subito la RAM */
+  Array.prototype.slice.call(document.querySelectorAll('iframe.veic-3d-frame')).forEach(function(f){
+    try { f.src = 'about:blank'; } catch (e) {}
+    if (f.parentNode) f.parentNode.removeChild(f);
+  });
+  _veicoloDetail = null;
+  renderMain();
+}
+function _veicoloFindDetail() {
+  if (!_veicoloDetail) return null;
+  var list = _veicoloDetail.party ? state.veicoliParty : state.veicoli;
+  var found = null;
+  (list || []).forEach(function(x){ if (x.id === _veicoloDetail.id) found = x; });
+  return found;
+}
+/* normalizza il campo modello3d: salva solo l'ID esadecimale di 32 caratteri; omesso se vuoto/non valido (Firebase non accetta undefined) */
+function _veicolo3dNormalize(saved) {
+  var raw = (typeof saved.modello3d === 'string') ? saved.modello3d.trim() : '';
+  var id = _sketchfabExtractId(raw);
+  if (id) saved.modello3d = id;
+  else { delete saved.modello3d; if (raw) notify('ID Sketchfab non trovato: il modello 3D non è stato salvato.', 'err'); }
+}
+/* unisce i dati salvati al veicolo esistente conservando eventuali campi non gestiti dal form */
+function _veicoloMerge(old, saved) {
+  var m = Object.assign({}, old, saved, { id: old.id });
+  delete m.immagine;
+  if (!saved.modello3d) delete m.modello3d;
+  return m;
+}
+function _buildVeicolo3dField(form) {
+  var g = document.createElement('div');
+  var l = document.createElement('label');
+  l.style.cssText = 'display:block;font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#c87d10;margin-bottom:0.3rem;';
+  l.textContent = '// MODELLO 3D SKETCHFAB';
+  g.appendChild(l);
+  var inp = document.createElement('input');
+  inp.type = 'text'; inp.autocomplete = 'off'; inp.spellcheck = false;
+  inp.placeholder = 'Link Sketchfab, codice embed o ID (opzionale)';
+  inp.value = form.modello3d || '';
+  inp.style.cssText = 'width:100%;background:rgba(245,166,35,0.05);border:1px solid rgba(245,166,35,0.3);color:#ffd080;font-family:\'Courier New\',monospace;font-size:15px;padding:0.55rem 0.75rem;outline:none;box-sizing:border-box;';
+  var hint = document.createElement('div');
+  hint.style.cssText = 'font-size:11px;margin-top:0.3rem;color:rgba(245,166,35,0.55);';
+  function upd() {
+    var v = (form.modello3d || '').trim();
+    if (!v) hint.textContent = 'Vuoto: nessuna schematica 3D.';
+    else if (_sketchfabExtractId(v)) hint.textContent = '✓ ID modello riconosciuto: ' + _sketchfabExtractId(v);
+    else hint.textContent = '⚠ ID Sketchfab (32 caratteri) non trovato: il modello non verrà salvato.';
+  }
+  inp.oninput = inp.onchange = function(){ form.modello3d = this.value; upd(); };
+  upd();
+  g.appendChild(inp); g.appendChild(hint);
+  return g;
+}
+
+function renderVeicoloDetail(v, isParty) {
+  var A = '#f5a623';
+  var wrap = document.createElement('div');
+  wrap.style.cssText = 'background:#0d0800;min-height:100vh;font-family:\'Courier New\',monospace;color:' + A + ';';
+
+  /* barra superiore */
+  var bar = document.createElement('div');
+  bar.style.cssText = 'display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem 1.5rem;border-bottom:2px solid rgba(245,166,35,0.3);background:linear-gradient(180deg,rgba(25,12,0,0.98),rgba(13,8,0,0.95));';
+  var back = document.createElement('button');
+  back.style.cssText = 'background:rgba(245,166,35,0.14);border:2px solid ' + A + ';color:' + A + ';font-family:\'Courier New\',monospace;font-size:14px;font-weight:700;letter-spacing:0.1em;padding:0.55rem 1.2rem;cursor:pointer;text-transform:uppercase;';
+  back.textContent = isParty ? '← TORNA AI VEICOLI DEL PARTY' : '← TORNA AL CATALOGO VEICOLI';
+  back.onclick = _veicoloCloseDetail;
+  bar.appendChild(back);
+  var ttl = document.createElement('div');
+  ttl.style.cssText = 'font-family:\'Cinzel\',serif;font-size:1.3rem;font-weight:900;letter-spacing:0.2em;color:' + A + ';';
+  ttl.textContent = '▶ ' + (v.nome || 'Senza nome');
+  bar.appendChild(ttl);
+  wrap.appendChild(bar);
+
+  var narrow = window.innerWidth < 900;
+  var split = document.createElement('div');
+  split.style.cssText = 'display:flex;gap:1rem;padding:1rem 1.5rem 1.5rem;align-items:stretch;flex-direction:' + (narrow ? 'column' : 'row') + ';';
+
+  /* ---- colonna sinistra: schematica 3D (3/4) ---- */
+  var left = document.createElement('div');
+  left.style.cssText = narrow ? 'width:100%;' : 'flex:3 1 0;min-width:0;';
+  var frame = document.createElement('div');
+  frame.style.cssText = 'position:relative;display:flex;flex-direction:column;height:75vh;min-height:550px;border:2px solid rgba(245,166,35,0.55);background:#050300;box-shadow:0 0 26px rgba(245,166,35,0.22), inset 0 0 36px rgba(245,166,35,0.07);';
+  var strip = document.createElement('div');
+  strip.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:0.35rem 0.9rem;font-size:11px;font-weight:700;letter-spacing:0.2em;color:rgba(245,166,35,0.8);background:rgba(245,166,35,0.08);border-bottom:1px solid rgba(245,166,35,0.35);flex-shrink:0;';
+  var embed = _sketchfabEmbedUrl(v.modello3d);
+  strip.innerHTML = '<span>◢ SCHEMATICA 3D // ' + escapeHtml((v.nome || '').toUpperCase()) + '</span><span style="color:' + (embed ? '#7dff9a' : 'rgba(245,166,35,0.4)') + ';">' + (embed ? '● ONLINE' : '○ OFFLINE') + '</span>';
+  frame.appendChild(strip);
+  var body = document.createElement('div');
+  body.style.cssText = 'position:relative;flex:1;min-height:0;';
+  if (embed) {
+    var fr = document.createElement('iframe');
+    fr.className = 'veic-3d-frame';
+    fr.src = embed;
+    fr.title = v.nome || 'Modello 3D';
+    fr.setAttribute('frameborder', '0');
+    fr.setAttribute('allow', 'autoplay; fullscreen; xr-spatial-tracking');
+    fr.setAttribute('allowfullscreen', '');
+    fr.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;background:#050300;';
+    body.appendChild(fr);
+  } else {
+    var none = document.createElement('div');
+    none.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2rem;background:repeating-linear-gradient(0deg,rgba(245,166,35,0.035) 0,rgba(245,166,35,0.035) 1px,transparent 1px,transparent 4px);';
+    none.innerHTML = '<div style="font-size:3.2rem;opacity:0.35;margin-bottom:1rem;">◈</div>'
+      + '<div style="font-family:\'Cinzel\',serif;font-size:1.25rem;font-weight:700;letter-spacing:0.18em;color:rgba(245,166,35,0.6);border:1px dashed rgba(245,166,35,0.4);padding:1rem 1.6rem;">NESSUNA SCHEMATICA 3D DISPONIBILE</div>'
+      + (isAdmin() ? '<div style="margin-top:1rem;font-size:12px;letter-spacing:0.08em;color:rgba(245,166,35,0.4);">&gt; usa ✎ Modifica per associare un modello Sketchfab</div>' : '');
+    body.appendChild(none);
+  }
+  frame.appendChild(body);
+  /* angoli stile hologram */
+  [['top:-2px;left:-2px;border-top:3px solid;border-left:3px solid;'], ['top:-2px;right:-2px;border-top:3px solid;border-right:3px solid;'], ['bottom:-2px;left:-2px;border-bottom:3px solid;border-left:3px solid;'], ['bottom:-2px;right:-2px;border-bottom:3px solid;border-right:3px solid;']].forEach(function(c){
+    var k = document.createElement('div');
+    k.style.cssText = 'position:absolute;width:18px;height:18px;border-color:' + A + ';pointer-events:none;' + c[0];
+    frame.appendChild(k);
+  });
+  left.appendChild(frame);
+  split.appendChild(left);
+
+  /* ---- colonna destra: specifiche tecniche (1/4) ---- */
+  var right = document.createElement('div');
+  right.style.cssText = (narrow ? 'width:100%;' : 'flex:1 1 0;min-width:0;height:75vh;min-height:550px;overflow-y:auto;') + 'box-sizing:border-box;border:2px solid rgba(245,166,35,0.4);background:linear-gradient(135deg,rgba(30,15,0,0.95),rgba(15,8,0,0.95));padding:1rem 1.1rem;';
+  if (v.tipo) {
+    var tag = document.createElement('div');
+    tag.style.cssText = 'font-size:12px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:' + A + ';border:1px solid rgba(245,166,35,0.4);padding:0.2rem 0.5rem;display:inline-block;margin-bottom:0.5rem;';
+    tag.textContent = v.tipo;
+    right.appendChild(tag);
+  }
+  var nm = document.createElement('div');
+  nm.style.cssText = 'font-family:\'Cinzel\',serif;font-size:20px;font-weight:700;color:' + A + ';line-height:1.2;word-break:break-word;';
+  nm.textContent = v.nome || 'Senza nome';
+  right.appendChild(nm);
+  function sec(label, val, color) {
+    if (val === undefined || val === null || val === '') return;
+    var h = document.createElement('div');
+    h.style.cssText = 'font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#c87d10;margin-top:0.8rem;margin-bottom:0.2rem;';
+    h.textContent = '// ' + label;
+    var d = document.createElement('div');
+    d.style.cssText = 'font-size:15px;color:' + (color || '#ffd080') + ';line-height:1.5;word-break:break-word;';
+    d.innerHTML = nl2br(escapeHtml(String(val)));
+    right.appendChild(h); right.appendChild(d);
+  }
+  sec('CA', v.ca);
+  sec('VELOCITÀ', v.velocita);
+  sec('CAPACITÀ', v.capacita);
+  sec('PF', v.pf);
+  var hasStats = v.stFor || v.stDes || v.stCos || v.stInt || v.stSag || v.stCar;
+  if (hasStats) {
+    var sh = document.createElement('div');
+    sh.style.cssText = 'font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#c87d10;margin-top:0.8rem;margin-bottom:0.35rem;';
+    sh.textContent = '// STATISTICHE';
+    right.appendChild(sh);
+    var sg = document.createElement('div');
+    sg.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:4px;text-align:center;';
+    [['FOR', v.stFor], ['DES', v.stDes], ['COS', v.stCos], ['INT', v.stInt], ['SAG', v.stSag], ['CAR', v.stCar]].forEach(function(st){
+      var n = parseInt(st[1]) || 10, mod = (n >= 10 ? '+' : '') + Math.floor((n - 10) / 2);
+      var cell = document.createElement('div');
+      cell.style.cssText = 'border:1px solid rgba(245,166,35,0.25);padding:4px 2px;';
+      cell.innerHTML = '<div style="font-size:9px;font-weight:700;color:#c87d10;letter-spacing:0.08em;">' + st[0] + '</div>'
+        + '<div style="font-size:15px;font-weight:700;color:#ffd080;">' + (st[1] || '—') + '</div>'
+        + (st[1] ? '<div style="font-size:10px;color:rgba(255,208,128,0.6);">' + mod + '</div>' : '');
+      sg.appendChild(cell);
+    });
+    right.appendChild(sg);
+  }
+  sec('DESCRIZIONE', v.descrizione, '#e8c070');
+  sec('ABILITÀ', v.abilita, '#e8c070');
+  sec('AZIONI', v.azioni, '#e8c070');
+  var pr = document.createElement('div');
+  pr.style.cssText = 'font-size:18px;font-weight:700;color:' + A + ';margin-top:1rem;padding-top:0.7rem;border-top:1px solid rgba(245,166,35,0.2);';
+  pr.textContent = v.costo ? v.costo + ' ' + (v.valuta || 'mo') : '— PREZZO N/D';
+  right.appendChild(pr);
+
+  if (isAdmin()) {
+    var acts = document.createElement('div');
+    acts.style.cssText = 'display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.9rem;';
+    if (!isParty) {
+      var bp = document.createElement('button');
+      bp.style.cssText = 'background:rgba(245,166,35,0.08);border:1px solid rgba(245,166,35,0.35);color:' + A + ';font-size:12px;font-weight:700;letter-spacing:0.06em;padding:0.4rem 0.7rem;cursor:pointer;text-transform:uppercase;';
+      bp.textContent = '+ Party';
+      bp.onclick = function(){
+        var copy = Object.assign({}, v, { id: 'vp_' + Date.now() + '_' + Math.floor(Math.random() * 9999) });
+        if (!state.veicoliParty) state.veicoliParty = [];
+        state.veicoliParty.push(copy);
+        fbSaveVeicoliParty();
+        notify('Veicolo aggiunto al Party!');
+      };
+      acts.appendChild(bp);
+    }
+    var be = document.createElement('button');
+    be.style.cssText = 'background:rgba(245,166,35,0.1);border:1px solid rgba(245,166,35,0.4);color:' + A + ';font-size:12px;font-weight:700;padding:0.4rem 0.7rem;cursor:pointer;text-transform:uppercase;';
+    be.textContent = '✎ Modifica';
+    be.onclick = function(){
+      if (isParty) { state.veicoliPartyEditingId = v.id; state.veicoliPartyShowForm = true; }
+      else { state.veicoliEditingId = v.id; state.veicoliShowForm = true; }
+      renderMain();
+    };
+    var bd = document.createElement('button');
+    bd.style.cssText = 'background:rgba(255,80,80,0.1);border:1px solid rgba(255,80,80,0.4);color:#ff8080;font-size:12px;font-weight:700;padding:0.4rem 0.7rem;cursor:pointer;text-transform:uppercase;';
+    bd.textContent = '✕ Elimina';
+    bd.onclick = function(){
+      if (isParty) {
+        if (!confirm('Rimuovere ' + (v.nome || 'questo veicolo') + ' dal party?')) return;
+        state.veicoliParty = (state.veicoliParty || []).filter(function(x){ return x.id !== v.id; }); fbSaveVeicoliParty();
+      } else {
+        if (!confirm('Eliminare ' + (v.nome || 'questo veicolo') + ' dal catalogo?')) return;
+        state.veicoli = (state.veicoli || []).filter(function(x){ return x.id !== v.id; }); fbSaveVeicoli();
+      }
+      _veicoloCloseDetail();
+    };
+    acts.appendChild(be); acts.appendChild(bd);
+    right.appendChild(acts);
+  }
+  split.appendChild(right);
+  wrap.appendChild(split);
+
+  if (!isParty && state.veicoliShowForm) wrap.appendChild(renderVeicoloForm());
+  if (isParty && state.veicoliPartyShowForm) wrap.appendChild(renderVeicoloPartyForm());
+  return wrap;
+}
+
 function renderEmporioVeicoli() {
   var ACCENT = '#f5a623';
+  if (_veicoloDetail) { var _dv=_veicoloFindDetail(); if (_dv) return renderVeicoloDetail(_dv, _veicoloDetail.party); _veicoloDetail=null; }
   var wrap = document.createElement('div');
   wrap.style.cssText = 'background:#0d0800;min-height:100vh;font-family:\'Courier New\',monospace;color:'+ACCENT+';';
 
@@ -11954,6 +12188,12 @@ function renderVeicoloCard(v, isParty) {
   nameDiv.textContent=v.nome||'Senza nome';
   nameCol.appendChild(nameDiv);
   head.appendChild(nameCol);
+  if (typeof _sketchfabExtractId==='function' && _sketchfabExtractId(v.modello3d)) {
+    var b3d=document.createElement('div');
+    b3d.textContent='3D'; b3d.title='Schematica 3D disponibile';
+    b3d.style.cssText='font-size:11px;font-weight:700;letter-spacing:0.1em;color:#0d0800;background:rgba(245,166,35,0.85);padding:0.1rem 0.4rem;flex-shrink:0;';
+    head.appendChild(b3d);
+  }
   card.appendChild(head);
 
   var body=document.createElement('div');
@@ -12028,6 +12268,12 @@ function renderVeicoloCard(v, isParty) {
     foot.appendChild(actions2);
   }
   card.appendChild(foot);
+  card.style.cursor='pointer';
+  card.title='Clicca per aprire la scheda dettagliata';
+  card.addEventListener('click',function(e){
+    if (e.target.closest && e.target.closest('button,a,input,select,textarea')) return;
+    _veicoloOpenDetail(v, isParty);
+  });
   return card;
 }
 
@@ -12035,7 +12281,7 @@ function renderVeicoloForm() {
   var editing=null;
   if (state.veicoliEditingId) (state.veicoli||[]).forEach(function(x){ if(x.id===state.veicoliEditingId) editing=x; });
   var _eImgs = editing ? (editing.immagini && editing.immagini.length ? editing.immagini.slice() : (editing.immagine ? [editing.immagine] : [])) : [];
-  var form={nome:editing?editing.nome:'',tipo:editing?editing.tipo:TIPI_VEICOLO[0],pf:editing?editing.pf:'',costo:editing?editing.costo:0,valuta:editing?editing.valuta:'mo',velocita:editing?editing.velocita:'',capacita:editing?editing.capacita:'',descrizione:editing?editing.descrizione:'',immagini:_eImgs,stFor:editing?editing.stFor:'',stDes:editing?editing.stDes:'',stCos:editing?editing.stCos:'',stInt:editing?editing.stInt:'',stSag:editing?editing.stSag:'',stCar:editing?editing.stCar:''};
+  var form={nome:editing?editing.nome:'',tipo:editing?editing.tipo:TIPI_VEICOLO[0],pf:editing?editing.pf:'',costo:editing?editing.costo:0,valuta:editing?editing.valuta:'mo',velocita:editing?editing.velocita:'',capacita:editing?editing.capacita:'',descrizione:editing?editing.descrizione:'',immagini:_eImgs,stFor:editing?editing.stFor:'',stDes:editing?editing.stDes:'',stCos:editing?editing.stCos:'',stInt:editing?editing.stInt:'',stSag:editing?editing.stSag:'',stCar:editing?editing.stCar:'',modello3d:editing?(editing.modello3d||''):''};
 
   var backdrop=document.createElement('div');
   backdrop.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:1000;display:flex;align-items:center;justify-content:center;padding:1rem;';
@@ -12103,6 +12349,7 @@ function renderVeicoloForm() {
   mbody.appendChild(r3);
   mbody.appendChild(vField('DESCRIZIONE','descrizione','textarea'));
   mbody.appendChild(_buildVehicleImageEditor(form, '#f5a623'));
+  mbody.appendChild(_buildVeicolo3dField(form));
 
   var saveBtn=document.createElement('button');
   saveBtn.style.cssText='width:100%;background:rgba(245,166,35,0.12);border:2px solid #f5a623;color:#f5a623;font-family:\'Courier New\',monospace;font-size:15px;font-weight:700;letter-spacing:0.1em;padding:0.75rem;cursor:pointer;text-transform:uppercase;margin-top:0.5rem;';
@@ -12111,8 +12358,9 @@ function renderVeicoloForm() {
     if(!form.nome.trim()){ notify('Inserisci il nome del veicolo.','err'); return; }
     var saved=Object.assign({},form,{immagini:form.immagini||[]});
     delete saved.immagine;
+    _veicolo3dNormalize(saved);
     if(editing){
-      state.veicoli=(state.veicoli||[]).map(function(x){ return x.id===editing.id?Object.assign({},saved,{id:editing.id}):x; });
+      state.veicoli=(state.veicoli||[]).map(function(x){ return x.id===editing.id?_veicoloMerge(x,saved):x; });
     } else {
       if(!state.veicoli) state.veicoli=[];
       state.veicoli.push(Object.assign({},saved,{id:'ve_'+Date.now()}));
@@ -12131,7 +12379,7 @@ function renderVeicoloPartyForm() {
   var editing=null;
   if (state.veicoliPartyEditingId) (state.veicoliParty||[]).forEach(function(x){ if(x.id===state.veicoliPartyEditingId) editing=x; });
   var _epImgs = editing ? (editing.immagini && editing.immagini.length ? editing.immagini.slice() : (editing.immagine ? [editing.immagine] : [])) : [];
-  var form={nome:editing?editing.nome:'',tipo:editing?editing.tipo:TIPI_VEICOLO[0],pf:editing?editing.pf:'',costo:editing?editing.costo:0,valuta:editing?editing.valuta:'mo',velocita:editing?editing.velocita:'',capacita:editing?editing.capacita:'',descrizione:editing?editing.descrizione:'',immagini:_epImgs,stFor:editing?editing.stFor:'',stDes:editing?editing.stDes:'',stCos:editing?editing.stCos:'',stInt:editing?editing.stInt:'',stSag:editing?editing.stSag:'',stCar:editing?editing.stCar:''};
+  var form={nome:editing?editing.nome:'',tipo:editing?editing.tipo:TIPI_VEICOLO[0],pf:editing?editing.pf:'',costo:editing?editing.costo:0,valuta:editing?editing.valuta:'mo',velocita:editing?editing.velocita:'',capacita:editing?editing.capacita:'',descrizione:editing?editing.descrizione:'',immagini:_epImgs,stFor:editing?editing.stFor:'',stDes:editing?editing.stDes:'',stCos:editing?editing.stCos:'',stInt:editing?editing.stInt:'',stSag:editing?editing.stSag:'',stCar:editing?editing.stCar:'',modello3d:editing?(editing.modello3d||''):''};
 
   var backdrop=document.createElement('div');
   backdrop.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:1000;display:flex;align-items:center;justify-content:center;padding:1rem;';
@@ -12199,6 +12447,7 @@ function renderVeicoloPartyForm() {
   mbody.appendChild(r3);
   mbody.appendChild(vpField('DESCRIZIONE','descrizione','textarea'));
   mbody.appendChild(_buildVehicleImageEditor(form, '#f5a623'));
+  mbody.appendChild(_buildVeicolo3dField(form));
 
   var saveBtn=document.createElement('button');
   saveBtn.style.cssText='width:100%;background:rgba(245,166,35,0.12);border:2px solid #f5a623;color:#f5a623;font-family:\'Courier New\',monospace;font-size:15px;font-weight:700;letter-spacing:0.1em;padding:0.75rem;cursor:pointer;text-transform:uppercase;margin-top:0.5rem;';
@@ -12207,9 +12456,10 @@ function renderVeicoloPartyForm() {
     if(!form.nome.trim()){ notify('Inserisci il nome del veicolo.','err'); return; }
     var saved=Object.assign({},form,{immagini:form.immagini||[]});
     delete saved.immagine;
+    _veicolo3dNormalize(saved);
     if(!state.veicoliParty) state.veicoliParty=[];
     if(editing){
-      state.veicoliParty=state.veicoliParty.map(function(x){ return x.id===editing.id?Object.assign({},saved,{id:editing.id}):x; });
+      state.veicoliParty=state.veicoliParty.map(function(x){ return x.id===editing.id?_veicoloMerge(x,saved):x; });
     } else {
       state.veicoliParty.push(Object.assign({},saved,{id:'vp_'+Date.now()}));
     }
