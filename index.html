@@ -10503,7 +10503,7 @@ function renderTavolo(){
 
   /* ---------- Libreria mappe (pannello) ---------- */
   function openLibrary(){
-    var ov=mkOverlay(9990);var box=document.createElement('div');box.style.cssText=panelCss('960px')+'width:96vw;max-width:960px;height:90vh;';
+    var ov=mkOverlay(9990);var box=document.createElement('div');box.style.cssText=panelCss('960px')+'width:96vw;max-width:960px;max-height:92vh;overflow:hidden;';
     var hd=document.createElement('div');hd.style.cssText='display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid rgba(201,165,92,0.35);flex-shrink:0;';
     hd.innerHTML='<div style="font-family:Cinzel,serif;color:'+GOLD+';font-size:17px;font-weight:700;flex:1;">📚 Libreria delle Mappe</div>';
     var x=document.createElement('div');x.textContent='✖';x.style.cssText='cursor:pointer;color:#f0e4cc;font-size:18px;padding:0 4px;';x.onclick=function(){ov.remove();};hd.appendChild(x);box.appendChild(hd);
@@ -10526,7 +10526,7 @@ function renderTavolo(){
     var cnt=document.createElement('span');cnt.style.cssText='font-size:11px;color:rgba(240,228,204,0.55);white-space:nowrap;';
     sbar.appendChild(search);sbar.appendChild(cnt);box.appendChild(sbar);
 
-    var listWrap=document.createElement('div');listWrap.style.cssText='flex:1;overflow-y:auto;padding:12px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;align-content:start;min-height:160px;';box.appendChild(listWrap);
+    var listWrap=document.createElement('div');listWrap.style.cssText='flex:0 1 auto;min-height:0;max-height:55vh;overflow-y:auto;overflow-x:hidden;padding:12px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));grid-auto-rows:max-content;gap:14px;align-content:start;';box.appendChild(listWrap);
     var usage=document.createElement('div');usage.style.cssText='padding:8px 16px;border-top:1px solid rgba(201,165,92,0.2);font-size:11px;color:rgba(240,228,204,0.55);flex-shrink:0;';box.appendChild(usage);
 
     function say(t,err){msg.style.color=err?'#ff8a7a':'#8fd694';msg.textContent=t;}
@@ -10542,8 +10542,8 @@ function renderTavolo(){
       if(!lib.length){var em=document.createElement('div');em.style.cssText='grid-column:1/-1;text-align:center;color:rgba(201,165,92,0.45);padding:30px 0;font-family:Cinzel,serif;';em.textContent=all.length?'Nessuna mappa corrisponde alla ricerca.':'Nessuna mappa in libreria. Aggiungine una qui sopra.';listWrap.appendChild(em);return;}
       lib.forEach(function(e){
         var cur=(e.id===_data.map.libId);
-        var it=document.createElement('div');it.style.cssText='display:flex;flex-direction:column;background:rgba(13,36,64,0.75);border:1px solid rgba(201,165,92,'+(cur?'0.9':'0.28')+');border-radius:8px;overflow:hidden;'+(cur?'box-shadow:0 0 0 1px '+GOLD+';':'');
-        var th=document.createElement('div');th.style.cssText='position:relative;width:100%;height:165px;background:#111;flex-shrink:0;';
+        var it=document.createElement('div');it.style.cssText='display:flex;flex-direction:column;background:rgba(13,36,64,0.75);border:1px solid rgba(201,165,92,'+(cur?'0.9':'0.28')+');border-radius:8px;overflow:hidden;flex-shrink:0;height:max-content;'+(cur?'box-shadow:0 0 0 1px '+GOLD+';':'');
+        var th=document.createElement('div');th.style.cssText='position:relative;width:100%;height:140px;background:#111;flex-shrink:0;';
         var im=document.createElement('img');im.loading='lazy';im.alt=e.name||'';im.src=e.url;im.style.cssText='width:100%;height:100%;object-fit:cover;display:block;';
         im.onerror=function(){im.style.display='none';var ph=document.createElement('div');ph.style.cssText='position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(240,228,204,0.4);font-size:12px;text-align:center;padding:8px;';ph.textContent='Anteprima non disponibile';th.appendChild(ph);};
         th.appendChild(im);
@@ -10589,8 +10589,8 @@ function renderTavolo(){
     addBtn.addEventListener('click',submit);
     [nameInp,urlInp].forEach(function(i){i.addEventListener('keydown',function(e){if(e.key==='Enter')submit();});});
 
-    renderList();
     ov.appendChild(box);document.body.appendChild(ov);
+    renderList();   /* DOPO l'inserimento nel DOM: mostra subito tutte le mappe (filtro vuoto) */
   }
 
   /* ---------- Menu segnalino (tasto destro) ---------- */
