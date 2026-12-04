@@ -11825,11 +11825,11 @@ function _buildVeicolo3dField(form) {
   var g = document.createElement('div');
   var l = document.createElement('label');
   l.style.cssText = 'display:block;font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#c87d10;margin-bottom:0.3rem;';
-  l.textContent = '// MODELLO 3D SKETCHFAB';
+  l.textContent = '// MODELLO 3D SKETCHFAB (ID, URL O CODICE EMBED)';
   g.appendChild(l);
   var inp = document.createElement('input');
   inp.type = 'text'; inp.autocomplete = 'off'; inp.spellcheck = false;
-  inp.placeholder = 'Link Sketchfab, codice embed o ID (opzionale)';
+  inp.placeholder = 'Incolla ID, link della pagina o codice embed Sketchfab (opzionale)';
   inp.value = form.modello3d || '';
   inp.style.cssText = 'width:100%;background:rgba(245,166,35,0.05);border:1px solid rgba(245,166,35,0.3);color:#ffd080;font-family:\'Courier New\',monospace;font-size:15px;padding:0.55rem 0.75rem;outline:none;box-sizing:border-box;';
   var hint = document.createElement('div');
