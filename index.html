@@ -7,7 +7,7 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800;900&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400&family=Uncial+Antiqua&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800;900&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400&family=Uncial+Antiqua&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
 <!-- Firebase SDK (compat) -->
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
@@ -5384,6 +5384,7 @@
   }
 
 </style>
+<link rel="stylesheet" href="restyle.css">
 </head>
 <body>
 
@@ -8436,7 +8437,7 @@ var SAMPLE_DATA = [
 
 var state = {
   theme: 'dark',
-  section: 'emporio',
+  section: 'home',
   sidebarOpen: false,
   lavagnaOpen: false,
   armi: SAMPLE_DATA.slice(),
@@ -8976,21 +8977,8 @@ function render() {
   var shell = document.createElement('div');
   shell.className = 'app-shell';
 
-  var mt = document.createElement('button');
-  mt.className = 'sidebar-toggle';
-  mt.innerHTML = ICON.menu;
-  mt.onclick = function() { state.sidebarOpen = !state.sidebarOpen; render(); };
-  shell.appendChild(mt);
-
-  shell.appendChild(renderSidebar());
-
-  /* Backdrop per chiudere la sidebar cliccando fuori (solo mobile) */
-  if (state.sidebarOpen) {
-    var backdrop = document.createElement('div');
-    backdrop.className = 'sidebar-backdrop';
-    backdrop.onclick = function() { state.sidebarOpen = false; render(); };
-    shell.appendChild(backdrop);
-  }
+  /* Restyling v2: topbar + drawer a scomparsa (restyle.js) */
+  shell.appendChild(rsBuildChrome());
 
   /* Wrapper contenuto — split quando regia attiva */
   var contentWrap = document.createElement('div');
@@ -8998,7 +8986,9 @@ function render() {
 
   var main = document.createElement('main');
   main.className = 'main-content';
-  if (state.section === 'emporio') main.appendChild(renderEmporio());
+  var _rsN = rsRenderSection(state.section);
+  if (_rsN) main.appendChild(_rsN);
+  else if (state.section === 'emporio') main.appendChild(renderEmporio());
   else if (state.section === 'iniziativa') main.appendChild(renderIniziativa());
   else if (state.section === 'note') main.appendChild(renderNote());
   else if (state.section === 'caos') main.appendChild(renderCaos());
@@ -9015,7 +9005,7 @@ function render() {
   else if (state.section === 'archivio') { if (isDM()) main.appendChild(renderArchivio()); else main.appendChild(renderDadi()); }
   else if (state.section === 'schedepg') { if (isDM()) { if(state.schedePGViewMode) main.appendChild(_buildSchedaWithLavagna()); else main.appendChild(renderSchedePG()); } else main.appendChild(renderDadi()); }
   else if (state.section === 'libri') main.appendChild(renderLibri());
-  else if (state.section === 'tavolo') { var _twrap=renderTavolo();_twrap.style.height='calc(100vh - 120px)';main.appendChild(_twrap); }
+  else if (state.section === 'tavolo') { var _twrap=renderTavolo();_twrap.style.height='calc(100vh - 64px)';main.appendChild(_twrap); }
   contentWrap.appendChild(main);
 
   if (state.regiaActive) {
@@ -9054,7 +9044,9 @@ function renderMain() {
   if(_tavoloRef){_tavoloRef.off('value');_tavoloRef=null;}
   if(state.section!=='emporio'||state.emporioTab!=='veicoli') _veicoloDetail=null;
   main.innerHTML = '';
-  if (state.section === 'emporio') main.appendChild(renderEmporio());
+  var _rsN = rsRenderSection(state.section);
+  if (_rsN) main.appendChild(_rsN);
+  else if (state.section === 'emporio') main.appendChild(renderEmporio());
   else if (state.section === 'iniziativa') main.appendChild(renderIniziativa());
   else if (state.section === 'note') main.appendChild(renderNote());
   else if (state.section === 'caos') main.appendChild(renderCaos());
@@ -9071,10 +9063,9 @@ function renderMain() {
   else if (state.section === 'archivio') { if (isDM()) main.appendChild(renderArchivio()); else main.appendChild(renderDadi()); }
   else if (state.section === 'schedepg') { if (isDM()) { if(state.schedePGViewMode) main.appendChild(_buildSchedaWithLavagna()); else main.appendChild(renderSchedePG()); } else main.appendChild(renderDadi()); }
   else if (state.section === 'libri') main.appendChild(renderLibri());
-  else if (state.section === 'tavolo') { var _twrap=renderTavolo();_twrap.style.height='calc(100vh - 120px)';main.appendChild(_twrap); }
+  else if (state.section === 'tavolo') { var _twrap=renderTavolo();_twrap.style.height='calc(100vh - 64px)';main.appendChild(_twrap); }
 
-  var sb = document.querySelector('.sidebar');
-  if (sb) sb.replaceWith(renderSidebar());
+  rsRefreshChrome();
 
   /* Aggiorna classe split se regia è attiva */
   var cw = document.querySelector('.content-wrap');
@@ -11227,17 +11218,6 @@ function renderEmporio() {
 
   var rightHead = document.createElement('div');
   rightHead.className = 'flex flex-wrap items-center gap-2';
-  var btnSave = document.createElement('button');
-  btnSave.className = 'btn-dark';
-  btnSave.innerHTML = ICON.save + ' Salva su Chiavetta';
-  btnSave.onclick = saveArmi;
-  rightHead.appendChild(btnSave);
-  var btnLoad = document.createElement('button');
-  btnLoad.className = 'btn-dark';
-  btnLoad.innerHTML = ICON.folder + ' Carica da Chiavetta';
-  btnLoad.onclick = loadArmi;
-  rightHead.appendChild(btnLoad);
-
   var btnShop = document.createElement('button');
   btnShop.className = 'btn-dark';
   btnShop.innerHTML = '🏪 Negozio';
@@ -11259,7 +11239,7 @@ function renderEmporio() {
     var notice = document.createElement('div');
     notice.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:0.75rem;margin-top:0.75rem;background:rgba(201,165,92,0.08);border:1px solid rgba(201,165,92,0.25);border-radius:4px;padding:0.55rem 0.9rem;font-size:13px;font-style:italic;color:var(--text-muted);';
     var noticeSpan = document.createElement('span');
-    noticeSpan.innerHTML = '☁ <strong style="color:var(--gold);font-style:normal;">Salvataggio automatico attivo</strong> — i dati vengono sincronizzati su Firebase ad ogni modifica. Usa <em>Salva su Chiavetta</em> per un backup locale.';
+    noticeSpan.innerHTML = '☁ <strong style="color:var(--gold);font-style:normal;">Salvataggio automatico attivo</strong> — i dati vengono sincronizzati su Firebase ad ogni modifica.';
     notice.appendChild(noticeSpan);
     var noticeX = document.createElement('button');
     noticeX.style.cssText = 'background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:18px;line-height:1;padding:0 0.2rem;flex-shrink:0;';
@@ -19227,17 +19207,11 @@ function renderBestiario() {
   var top=document.createElement('div'); top.className='flex flex-wrap items-start justify-between gap-5';
   top.innerHTML='<div><div class="header-eyebrow mb-3"><span>Cronache dei Mostri</span></div><h1 class="header-title">Bestiario Custom</h1><p class="font-script italic mt-2 text-lg" style="color:var(--text-muted);">Database dei mostri del tuo mondo</p></div>';
   var rh=document.createElement('div'); rh.className='flex flex-wrap items-center gap-2';
-  var bSave=document.createElement('button'); bSave.className='btn-gold';
-  bSave.innerHTML=ICON.save+' Salva su Chiavetta'; bSave.onclick=saveBestiario;
-  rh.appendChild(bSave);
-  var bLoad=document.createElement('button'); bLoad.className='btn-dark';
-  bLoad.innerHTML=ICON.folder+' Carica da Chiavetta'; bLoad.onclick=loadBestiarioFile;
-  rh.appendChild(bLoad);
   top.appendChild(rh);
   hc.appendChild(top);
   var fd=document.createElement('div'); fd.className='filigree-divider mt-7'; hc.appendChild(fd);
   var notice=document.createElement('div'); notice.className='notice mt-5';
-  notice.innerHTML='<strong style="color:var(--gold);font-style:normal;">🐉 Bestiario Locale: </strong>i dati sono sincronizzati via Firebase. Usa <em>"Salva su Chiavetta"</em> per un backup JSON e <em>"Carica da Chiavetta"</em> per ripristinarlo.';
+  notice.innerHTML='<strong style="color:var(--gold);font-style:normal;">🐉 Bestiario Locale: </strong>i dati sono sincronizzati automaticamente via Firebase.';
   hc.appendChild(notice);
   header.appendChild(hc); wrap.appendChild(header);
 
@@ -26190,6 +26164,7 @@ function renderArchivio() {
   return wrap;
 }
 </script>
+<script src="restyle.js"></script>
 <script src="brancalonia.js"></script>
 <script src="sw5e.js"></script>
 <script src="baker_street.js"></script>
