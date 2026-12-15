@@ -6283,36 +6283,75 @@ function setupRealtimeListeners() {
     }
   });
 
+  var _incListenerAttached = false;
+  _db.ref('state/incantesimiDeleted').on('value', function(delSnap) {
+    var dv = delSnap.val();
+    state.incantesimiDeleted = Array.isArray(dv) ? dv.filter(Boolean) : [];
+    if (_incListenerAttached) return;
+    _incListenerAttached = true;
+
   _db.ref('state/incantesimiAggiuntivi').on('value', function(snap) {
     if (_localWrite.incantesimiAggiuntivi) return;
     var v = snap.val();
-    var existing = (v && Array.isArray(v)) ? v : [];
-    // Dedup existing per nome; rimuovi 'Mending' se 'Riparare' esiste in SRD
-    var srdSpNames = {};
-    (typeof SRD_INCANTESIMI !== 'undefined' ? SRD_INCANTESIMI : []).forEach(function(x){ if(x.nome) srdSpNames[(x.nome||'').toLowerCase()]=1; });
-    var seenSpDup = {};
-    existing = existing.filter(function(x){
-      var k = (x.nome||'').toLowerCase();
-      // Rimuovi 'mending' e altri alias inglesi già presenti in SRD italiano
-      var ALIAS = {'mending':'riparare','repair':'riparare','mage hand':'mano magica','prestidigitation':'prestidigitazione','minor illusion':'illusione minore'};
-      if (ALIAS[k] && srdSpNames[ALIAS[k]]) return false;
-      if (seenSpDup[k]) return false;
-      seenSpDup[k]=1;
-      return true;
+    var existing = Array.isArray(v) ? v.filter(Boolean) : (v && typeof v === 'object' ? Object.keys(v).map(function(k){ return v[k]; }).filter(Boolean) : []);
+    var rawLen = existing.length;
+    var _deleted = state.incantesimiDeleted || [];
+    var _deletedIds = {}, _deletedNomi = {};
+    _deleted.forEach(function(d){
+      if (!d) return;
+      if (String(d).indexOf('nome:') === 0) _deletedNomi[_normSpellName(String(d).slice(5))] = 1;
+      else _deletedIds[d] = 1;
     });
     var srdArr = (typeof SRD_INCANTESIMI !== 'undefined' ? SRD_INCANTESIMI : []);
-    var srdByName = {};
-    srdArr.forEach(function(x){ if(x.nome) srdByName[(x.nome||'').toLowerCase()] = x; });
+    var srdByName = {}, srdDedup = [];
+    srdArr.forEach(function(x){
+      var nk = _normSpellName(x.nome);
+      if (!nk) return;
+      if (!srdByName[nk]) {
+        srdByName[nk] = x;
+        srdDedup.push(x);
+      } else if (_spellMetaScore(x) > _spellMetaScore(srdByName[nk])) {
+        srdDedup[srdDedup.indexOf(srdByName[nk])] = x;
+        srdByName[nk] = x;
+      }
+    });
+    // Dedup existing per nome normalizzato; escludi ID eliminati e alias inglesi già presenti in SRD italiano
+    var ALIAS = {'mending':'riparare','repair':'riparare','mage hand':'mano magica','prestidigitation':'prestidigitazione','minor illusion':'illusione minore'};
+    var seenSpByKey = {}, deduped = [], needsUpdate = false;
+    existing.forEach(function(x, idx){
+      if (!x) return;
+      if (!x.id) { x = Object.assign({}, x, {id: 'inc_legacy_' + idx}); needsUpdate = true; }
+      if (_deletedIds[x.id]) { needsUpdate = true; return; }
+      var k = _normSpellName(x.nome);
+      if (!k) return;
+      if (ALIAS[k] && srdByName[ALIAS[k]]) { needsUpdate = true; return; }
+      if (!seenSpByKey[k]) {
+        seenSpByKey[k] = x;
+        deduped.push(x);
+      } else {
+        needsUpdate = true;
+        if (_spellMetaScore(x) > _spellMetaScore(seenSpByKey[k])) {
+          deduped[deduped.indexOf(seenSpByKey[k])] = x;
+          seenSpByKey[k] = x;
+        }
+      }
+    });
+    if (deduped.length !== rawLen) needsUpdate = true;
+    existing = deduped;
     var nomi = {};
-    existing.forEach(function(x){ nomi[(x.nome||'').toLowerCase()] = 1; });
-    var toAdd = srdArr.filter(function(x){ return !nomi[(x.nome||'').toLowerCase()]; });
-    // Aggiorna descrizione/altiLivelli degli incantesimi SRD già presenti in Firebase
-    var needsUpdate = false;
+    existing.forEach(function(x){ nomi[_normSpellName(x.nome)] = 1; });
+    var toAdd = srdDedup.filter(function(x){
+      var nk = _normSpellName(x.nome);
+      return nk && !nomi[nk] && !_deletedIds[x.id] && !_deletedNomi[nk];
+    });
+    // Aggiorna metadati degli incantesimi SRD già presenti in Firebase
     existing = existing.map(function(x) {
-      var srd = srdByName[(x.nome||'').toLowerCase()];
-      if (!srd || !srd.id || (srd.id+'').indexOf('srd_sp_') !== 0) return x;
+      var srd = srdByName[_normSpellName(x.nome)];
+      if (!srd || !srd.id || (srd.id+'').indexOf('srd_sp_') !== 0 || (x.id+'').indexOf('srd_sp_') !== 0) return x;
       var changed = false;
       var upd = {};
+      if (x.id !== srd.id) { upd.id = srd.id; upd.nome = srd.nome; changed = true; }
+      if (srd.gittata && x.gittata !== srd.gittata && x.id === 'srd_sp_134') { upd.gittata = srd.gittata; upd.tempoDiLancio = srd.tempoDiLancio; changed = true; }
       if (srd.descrizione && x.descrizione !== srd.descrizione) { upd.descrizione = srd.descrizione; changed = true; }
       if (srd.altiLivelli !== undefined && x.altiLivelli !== srd.altiLivelli) { upd.altiLivelli = srd.altiLivelli; changed = true; }
       if (srd.componenti && JSON.stringify(x.componenti) !== JSON.stringify(srd.componenti)) { upd.componenti = srd.componenti; changed = true; }
@@ -6327,13 +6366,16 @@ function setupRealtimeListeners() {
     if (toAdd.length || needsUpdate) {
       var merged = existing.concat(toAdd).sort(function(a,b){ return (a.nome||'').localeCompare(b.nome||'','it'); });
       _localWrite.incantesimiAggiuntivi = true;
-      _db.ref('state/incantesimiAggiuntivi').set(merged, function(){ _localWrite.incantesimiAggiuntivi = false; });
+      _db.ref('state/incantesimiAggiuntivi').set(merged, function(){
+        setTimeout(function(){ _localWrite.incantesimiAggiuntivi = false; }, 300);
+      });
       state.incantesimiAggiuntivi = merged;
     } else {
       state.incantesimiAggiuntivi = existing;
     }
     if (state.section === 'incantesimi') renderMain();
   });
+  }); // fine incantesimiDeleted.on
 
   // ---- WORLDBUILDING: agganciato dentro il listener mappa (vedi sotto) ----
 
@@ -6426,9 +6468,33 @@ function fbSavePet() {
   if (!_db) return;
   _db.ref('state/pet').set(state.pet.length > 0 ? state.pet : null);
 }
+function _normSpellName(s) {
+  var str = String(s || '');
+  if (str.normalize) str = str.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return str.replace(/[\u2018\u2019\u02BC`´]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function _spellMetaScore(x) {
+  if (!x) return 0;
+  var sc = 0;
+  if (x.id && String(x.id).indexOf('srd_sp_') !== 0) sc += 5;
+  if (x.componenti && x.componenti.length) sc += 4;
+  if (x.valMateria) sc += 2;
+  if (typeof x.rituale === 'boolean') sc += 2;
+  if (typeof x.concentrazione === 'boolean') sc += 1;
+  if (x.altiLivelli) sc += 1;
+  if (x.descrizione) sc += Math.min(3, Math.floor(String(x.descrizione).length / 100));
+  return sc;
+}
+function fbSaveIncantesimiDeleted() {
+  if (!_db) return;
+  _db.ref('state/incantesimiDeleted').set(state.incantesimiDeleted && state.incantesimiDeleted.length > 0 ? state.incantesimiDeleted : null);
+}
 function fbSaveIncantesimiAggiuntivi() {
   if (!_db) return;
-  _db.ref('state/incantesimiAggiuntivi').set(state.incantesimiAggiuntivi.length > 0 ? state.incantesimiAggiuntivi : null);
+  _localWrite.incantesimiAggiuntivi = true;
+  _db.ref('state/incantesimiAggiuntivi').set(state.incantesimiAggiuntivi.length > 0 ? state.incantesimiAggiuntivi : null, function(){
+    setTimeout(function(){ _localWrite.incantesimiAggiuntivi = false; }, 300);
+  });
 }
 
 /* ===== SCHEDA PERSONAGGIO — Firebase ===== */
@@ -7805,7 +7871,6 @@ var SRD_INCANTESIMI = [
 {id:'srd_sp_148',nome:'Animare Morti',livello:3,scuola:'Necromanzia',tempoDiLancio:'1 minuto',gittata:'3 metri',durata:'Istantanea',descrizione:'Questo incantesimo crea un servitore non morto. Scegli una pila di ossa o un cadavere di un umanoide Medio o Piccolo a gittata. Il tuo incantesimo imbeve il bersaglio di una nefanda parvenza di vita, rianimandolo come creatura non morta. Il bersaglio diventa uno scheletro se scegli le ossa o uno zombi se scegli un cadavere. Durante ciascun tuo turno, puoi usare un’azione bonus per comandare mentalmente qualsiasi creatura da te creata con questo incantesimo che si trovi entro 18 metri da te (se controlli più creature, puoi comandarle tutte o solo alcune di loro allo stesso momento,\n\ninviando lo stesso comando a tutte). Decidi quale azione la creatura svolgerà e dove si muoverà durante il suo prossimo turno, oppure inviale un comando generale, come quello di stare di guardia a una particolare stanza o corridoio. Se non invii alcun comando, la creatura si limita a difendersi dalle creature ostili. Una volta ricevuto un ordine, la creatura continuerà a svolgerlo fino al suo compimento.\n\nLa creatura è sotto il tuo controllo per 24 ore, dopodiché smetterà di eseguire i comandi che le impartirai. Per mantenere il controllo sulla creatura per altre 24 ore, devi lanciare di nuovo questo incantesimo su di essa prima del termine dell’attuale periodo di 24 ore. Questo impiego dell’incantesimo riafferma il tuo controllo su di un massimo di quattro creature che hai animato con questo incantesimo, piuttosto che animarne una nuova.',altiLivelli:'Quando lanci questo incantesimo usando uno slot incantesimo di 4° livello o più alto, animi o riaffermi il controllo su due creature non morte in più per ogni livello dello slot sopra il 3°. Ciascuna di queste creature deve provenire da un cadavere o pila di ossa differenti.',componenti:["V","S","M"],valMateria:'una goccia di sangue, un pezzo di carne e un pizzico di polvere d’ossa',consumaMateria:false,rituale:false,concentrazione:false,classi:["Chierico","Mago"]},
 {id:'srd_sp_150',nome:'Anti-Individuazione',livello:3,scuola:'Abiurazione',tempoDiLancio:'1 azione',gittata:'Contatto',durata:'8 ore',descrizione:'Per la durata, nascondi il bersaglio con cui sei stato in contatto dalla magia di divinazione. Il bersaglio può essere una creatura consenziente o un luogo o un oggetto che occupi uno spazio equivalente a un cubo non superiore ai 3 metri di spigolo. Il bersaglio non può divenire bersaglio di alcuna magia di divinazione o essere percepito tramite sensi di scrutamento magici.',componenti:["V","S","M"],valMateria:'un pizzico di polvere di diamante del valore di 25 mo sparsa sul bersaglio, che l’incantesimo consuma',consumaMateria:false,rituale:false,concentrazione:false,classi:["Bardo","Druido","Mago","Ranger"]},
 {id:'srd_sp_128',nome:'Aura del Paladino',livello:3,scuola:'Evocazione',tempoDiLancio:'1 azione',gittata:'Personale (3 m)',durata:'Concentrazione, fino a 10 min.',descrizione:'Emani aura di sacra luce. Tu e creature amiche entro 3 m: vantaggio ai TS contro incantesimi e altri effetti magici. Immune ai danni da raggianti se sacro.',classi:["Paladino"]},
-{id:'srd_sp_134',nome:'Camminare sull\'Acqua',livello:3,scuola:'Trasmutazione',tempoDiLancio:'1 azione (rituale)',gittata:'9 m',durata:'1 ora',descrizione:'Questo incantesimo conferisce la capacità di muoversi attraverso superfici liquide (come acqua, acido, fango, neve, sabbie mobili o lava) come se fossero innocuo terreno solido (le creature che attraversano la lava fusa possono comunque subire danni dal calore). Fino a dieci creature consenzienti a gittata, e che puoi vedere, ricevono questa capacità per tutta la durata.\n\nSe il tuo bersaglio è immerso in un liquido, l’incantesimo riporta il bersaglio in superficie del liquido a una velocità di 18 metri per round.',classi:["Chierico","Druido","Ranger"]},
 {id:'srd_sp_168',nome:'Camminare sull’Acqua',livello:3,scuola:'Trasmutazione',tempoDiLancio:'1 azione',gittata:'9 metri',durata:'1 ora',descrizione:'Questo incantesimo conferisce la capacità di muoversi attraverso superfici liquide (come acqua, acido, fango, neve, sabbie mobili o lava) come se fossero innocuo terreno solido (le creature che attraversano la lava fusa possono comunque subire danni dal calore). Fino a dieci creature consenzienti a gittata, e che puoi vedere, ricevono questa capacità per tutta la durata.\n\nSe il tuo bersaglio è immerso in un liquido, l’incantesimo riporta il bersaglio in superficie del liquido a una velocità di 18 metri per round.',componenti:["V","S","M"],valMateria:'un pezzo di sughero',consumaMateria:false,rituale:true,concentrazione:false,classi:["Chierico","Druido","Ranger"]},
 {id:'srd_sp_171',nome:'Capanna',livello:3,scuola:'Invocazione',tempoDiLancio:'1 minuto',gittata:'Incantatore (semisfera di 3 metri di raggio)',durata:'8 ore',descrizione:'Una cupola di forza immobile del raggio di 3 metri si forma intorno e sopra di te, restando stazionaria per la durata. L’incantesimo termina se lasci l’area.\n\nNove creature di taglia Media o inferiore possono entrare nella cupola insieme a te. L’incantesimo fallisce se l’area include una creatura più grande o più di dieci creature. Le creature e gli oggetti all’interno della cupola, quando lanci questo incantesimo, la possono attraversare liberamente. Tutte le altre creature e oggetti sono proibiti dall’attraversarla. Incantesimi e altri effetti magici non possono estendersi oltre la cupola o attraversarla. L’atmosfera all’interno dello spazio è confortevole e asciutta, quale che sia il clima all’esterno.\n\nFino al termine dell’incantesimo, puoi comandare che l’interno diventi illuminato fioco o buio. La cupola è opaca dall’esterno, di qualsiasi colore tu scelga, ma è trasparente dall’interno.',componenti:["V","S","M"],valMateria:'una piccola biglia di cristallo',consumaMateria:false,rituale:true,concentrazione:false,classi:["Bardo","Mago"]},
 {id:'srd_sp_178',nome:'Cerchio Magico',livello:3,scuola:'Abiurazione',tempoDiLancio:'1 minuto',gittata:'3 metri',durata:'1 ora',descrizione:'Crei un cilindro di energia magica di 3 metri di raggio e alto 6 metri, centrato su di un punto del terreno a gittata e che puoi vedere. Rune luminose compaiono dovunque il cilindro si intersechi con il pavimento o altra superficie.\n\nScegli uno o più dei seguenti tipi di creature: celestiali, elementali, fatati, immondi o non morti. Il circolo influisce su di una creatura del tipo scelto nei modi seguenti:La creatura non può entrare consapevolmente nel cilindro tramite alcun mezzo non magico. Se la creatura prova a usare il teletrasporto o il viaggio tra i piani per farlo, deve prima superare un tiro salvezza su Carisma.La creatura ha svantaggio ai tiri per colpire contro i bersagli all’interno del cilindro.I bersagli all’interno del cilindro non possono essere affascinati, spaventati o posseduti dalla creatura.Quando lanci questo incantesimo, puoi decidere che la magia operi in direzione opposta, impedendo a una creatura del tipo specificato di lasciare il cilindro e proteggendo i bersagli all’esterno.',altiLivelli:'Quando lanci questo incantesimo usando uno slot incantesimo di 4° livello o più alto, la durata aumenta di 1 ora per ogni livello dello slot sopra il 3°.',componenti:["V","S","M"],valMateria:'acqua sacra o argento e ferro in polvere del valore di almeno 100 mo, che l’incantesimo consuma',consumaMateria:false,rituale:false,concentrazione:false,classi:["Chierico","Mago","Paladino","Warlock"]},
@@ -8616,6 +8681,7 @@ var state = {
   /* ===== ELIMINAZIONI ADMIN ===== */
   bestiarioDeleted: [],  // IDs mostri SRD eliminati dall'admin
   armiDeleted: [],       // IDs armi SRD eliminate dall'admin
+  incantesimiDeleted: [], // IDs/nomi incantesimi SRD eliminati dall'admin
 
   /* ===== NEGOZIO & MONETE ===== */
   shopFilter: { livello: 5, tipo: 'generale' },
@@ -19514,9 +19580,35 @@ function renderIncantatesimoCard(s) {
   if (isAdmin()) {
     var foot = document.createElement('div'); foot.style.cssText = 'padding:0.5rem 1.2rem;border-top:1px solid var(--border-subtle);background:var(--bg-base);display:flex;justify-content:flex-end;gap:0.4rem;';
     var editB = document.createElement('button'); editB.className = 'btn-dark'; editB.style.cssText = 'padding:0.3rem 0.7rem;font-size:12px;'; editB.innerHTML = ICON.edit || '✎'; editB.textContent = '✎ Modifica';
-    editB.onclick = function(){ state.incEditingId = s.id; state.incShowForm = true; renderMain(); };
+    editB.onclick = function(e){ e.stopPropagation(); state.incEditingId = s.id; state.incShowForm = true; renderMain(); };
     var delB = document.createElement('button'); delB.className = 'btn-blood'; delB.style.cssText = 'padding:0.3rem 0.7rem;font-size:12px;'; delB.innerHTML = ICON.trash || '✕'; delB.textContent = '✕';
-    delB.onclick = function(){ if(confirm('Eliminare "' + (s.nome||'questo incantesimo') + '"?')){ state.incantesimiAggiuntivi = state.incantesimiAggiuntivi.filter(function(x){return x.id!==s.id;}); fbSaveIncantesimiAggiuntivi(); renderMain(); } };
+    delB.onclick = function(e){
+      e.stopPropagation();
+      if (confirm('Eliminare "' + (s.nome||'questo incantesimo') + '"?')) {
+        var list = state.incantesimiAggiuntivi || [];
+        var idx = list.indexOf(s);
+        if (idx >= 0) {
+          list = list.slice(0, idx).concat(list.slice(idx + 1));
+        } else if (s.id) {
+          var rem = false;
+          list = list.filter(function(x){ if (!rem && x.id === s.id) { rem = true; return false; } return true; });
+        }
+        state.incantesimiAggiuntivi = list;
+        if (!state.incantesimiDeleted) state.incantesimiDeleted = [];
+        if (s.id && !list.some(function(x){ return x.id === s.id; }) && state.incantesimiDeleted.indexOf(s.id) < 0) {
+          state.incantesimiDeleted.push(s.id);
+        }
+        var nk = _normSpellName(s.nome);
+        if (nk && !list.some(function(x){ return _normSpellName(x.nome) === nk; })) {
+          var delKey = 'nome:' + nk;
+          if (state.incantesimiDeleted.indexOf(delKey) < 0) state.incantesimiDeleted.push(delKey);
+        }
+        fbSaveIncantesimiDeleted();
+        fbSaveIncantesimiAggiuntivi();
+        notify('Incantesimo eliminato.');
+        renderMain();
+      }
+    };
     foot.appendChild(editB); foot.appendChild(delB); card.appendChild(foot);
   }
   return card;
@@ -19637,6 +19729,11 @@ function renderIncantesimoForm() {
     } else {
       if(!state.incantesimiAggiuntivi) state.incantesimiAggiuntivi=[];
       state.incantesimiAggiuntivi.push(Object.assign({},form,{id:'inc_'+Date.now()}));
+      var restoreKey = 'nome:' + _normSpellName(form.nome);
+      if (state.incantesimiDeleted && state.incantesimiDeleted.indexOf(restoreKey) >= 0) {
+        state.incantesimiDeleted = state.incantesimiDeleted.filter(function(d){ return d !== restoreKey; });
+        fbSaveIncantesimiDeleted();
+      }
     }
     fbSaveIncantesimiAggiuntivi();
     notify(editing?'Incantesimo aggiornato.':'Incantesimo aggiunto.');
