@@ -6284,98 +6284,68 @@ function setupRealtimeListeners() {
   });
 
   var _incListenerAttached = false;
-  _db.ref('state/incantesimiDeleted').on('value', function(delSnap) {
-    var dv = delSnap.val();
-    state.incantesimiDeleted = Array.isArray(dv) ? dv.filter(Boolean) : [];
-    if (_incListenerAttached) return;
+  var _incSeedChecked = false;
+  function _attachIncantesimiListener() {
+    if (_incListenerAttached) {
+      if (state.incantesimiAggiuntivi && state.incantesimiAggiuntivi.length) {
+        state.incantesimiAggiuntivi = _cleanIncantesimiList(state.incantesimiAggiuntivi);
+        if (state.section === 'incantesimi') renderMain();
+      }
+      return;
+    }
     _incListenerAttached = true;
 
-  _db.ref('state/incantesimiAggiuntivi').on('value', function(snap) {
-    if (_localWrite.incantesimiAggiuntivi) return;
-    var v = snap.val();
-    var existing = Array.isArray(v) ? v.filter(Boolean) : (v && typeof v === 'object' ? Object.keys(v).map(function(k){ return v[k]; }).filter(Boolean) : []);
-    var rawLen = existing.length;
-    var _deleted = state.incantesimiDeleted || [];
-    var _deletedIds = {}, _deletedNomi = {};
-    _deleted.forEach(function(d){
-      if (!d) return;
-      if (String(d).indexOf('nome:') === 0) _deletedNomi[_normSpellName(String(d).slice(5))] = 1;
-      else _deletedIds[d] = 1;
-    });
-    var srdArr = (typeof SRD_INCANTESIMI !== 'undefined' ? SRD_INCANTESIMI : []);
-    var srdByName = {}, srdDedup = [];
-    srdArr.forEach(function(x){
-      var nk = _normSpellName(x.nome);
-      if (!nk) return;
-      if (!srdByName[nk]) {
-        srdByName[nk] = x;
-        srdDedup.push(x);
-      } else if (_spellMetaScore(x) > _spellMetaScore(srdByName[nk])) {
-        srdDedup[srdDedup.indexOf(srdByName[nk])] = x;
-        srdByName[nk] = x;
+    // Importazione iniziale da SRD_INCANTESIMI SOLO se il nodo Firebase è completamente vuoto
+    _db.ref('state/incantesimiAggiuntivi').once('value', function(initSnap) {
+      if (_incSeedChecked) return;
+      _incSeedChecked = true;
+      var iv = initSnap.val();
+      var isEmpty = (iv === null || iv === undefined || (Array.isArray(iv) && iv.length === 0) || (typeof iv === 'object' && Object.keys(iv).length === 0));
+      if (isEmpty && isAdmin() && typeof SRD_INCANTESIMI !== 'undefined' && SRD_INCANTESIMI.length > 0) {
+        var seeded = _cleanIncantesimiList(SRD_INCANTESIMI).sort(function(a,b){ return (a.nome||'').localeCompare(b.nome||'','it'); });
+        state.incantesimiAggiuntivi = seeded;
+        fbSaveIncantesimiAggiuntivi();
+        if (state.section === 'incantesimi') renderMain();
       }
     });
-    // Dedup existing per nome normalizzato; escludi ID eliminati e alias inglesi già presenti in SRD italiano
-    var ALIAS = {'mending':'riparare','repair':'riparare','mage hand':'mano magica','prestidigitation':'prestidigitazione','minor illusion':'illusione minore'};
-    var seenSpByKey = {}, deduped = [], needsUpdate = false;
-    existing.forEach(function(x, idx){
-      if (!x) return;
-      if (!x.id) { x = Object.assign({}, x, {id: 'inc_legacy_' + idx}); needsUpdate = true; }
-      if (_deletedIds[x.id]) { needsUpdate = true; return; }
-      var k = _normSpellName(x.nome);
-      if (!k) return;
-      if (ALIAS[k] && srdByName[ALIAS[k]]) { needsUpdate = true; return; }
-      if (!seenSpByKey[k]) {
-        seenSpByKey[k] = x;
-        deduped.push(x);
-      } else {
-        needsUpdate = true;
-        if (_spellMetaScore(x) > _spellMetaScore(seenSpByKey[k])) {
-          deduped[deduped.indexOf(seenSpByKey[k])] = x;
-          seenSpByKey[k] = x;
-        }
-      }
+
+    // Listener realtime: SOLO lettura e filtro locale, MAI auto-import da SRD_INCANTESIMI dentro .on('value')
+    _db.ref('state/incantesimiAggiuntivi').on('value', function(snap) {
+      if (_localWrite.incantesimiAggiuntivi) return;
+      var v = snap.val();
+      var raw = Array.isArray(v) ? v.filter(Boolean) : (v && typeof v === 'object' ? Object.keys(v).map(function(k){ return v[k]; }).filter(Boolean) : []);
+      state.incantesimiAggiuntivi = _cleanIncantesimiList(raw);
+      if (state.section === 'incantesimi') renderMain();
     });
-    if (deduped.length !== rawLen) needsUpdate = true;
-    existing = deduped;
-    var nomi = {};
-    existing.forEach(function(x){ nomi[_normSpellName(x.nome)] = 1; });
-    var toAdd = srdDedup.filter(function(x){
-      var nk = _normSpellName(x.nome);
-      return nk && !nomi[nk] && !_deletedIds[x.id] && !_deletedNomi[nk];
-    });
-    // Aggiorna metadati degli incantesimi SRD già presenti in Firebase
-    existing = existing.map(function(x) {
-      var srd = srdByName[_normSpellName(x.nome)];
-      if (!srd || !srd.id || (srd.id+'').indexOf('srd_sp_') !== 0 || (x.id+'').indexOf('srd_sp_') !== 0) return x;
-      var changed = false;
-      var upd = {};
-      if (x.id !== srd.id) { upd.id = srd.id; upd.nome = srd.nome; changed = true; }
-      if (srd.gittata && x.gittata !== srd.gittata && x.id === 'srd_sp_134') { upd.gittata = srd.gittata; upd.tempoDiLancio = srd.tempoDiLancio; changed = true; }
-      if (srd.descrizione && x.descrizione !== srd.descrizione) { upd.descrizione = srd.descrizione; changed = true; }
-      if (srd.altiLivelli !== undefined && x.altiLivelli !== srd.altiLivelli) { upd.altiLivelli = srd.altiLivelli; changed = true; }
-      if (srd.componenti && JSON.stringify(x.componenti) !== JSON.stringify(srd.componenti)) { upd.componenti = srd.componenti; changed = true; }
-      if (srd.valMateria !== undefined && x.valMateria !== srd.valMateria) { upd.valMateria = srd.valMateria; changed = true; }
-      if (srd.consumaMateria !== undefined && x.consumaMateria !== srd.consumaMateria) { upd.consumaMateria = srd.consumaMateria; changed = true; }
-      if (srd.classi && srd.classi.length && JSON.stringify(x.classi) !== JSON.stringify(srd.classi)) { upd.classi = srd.classi; changed = true; }
-      if (srd.rituale !== undefined && x.rituale !== srd.rituale) { upd.rituale = srd.rituale; changed = true; }
-      if (srd.concentrazione !== undefined && x.concentrazione !== srd.concentrazione) { upd.concentrazione = srd.concentrazione; changed = true; }
-      if (changed) { needsUpdate = true; return Object.assign({}, x, upd); }
-      return x;
-    });
-    if (toAdd.length || needsUpdate) {
-      var merged = existing.concat(toAdd).sort(function(a,b){ return (a.nome||'').localeCompare(b.nome||'','it'); });
-      _localWrite.incantesimiAggiuntivi = true;
-      _db.ref('state/incantesimiAggiuntivi').set(merged, function(){
-        setTimeout(function(){ _localWrite.incantesimiAggiuntivi = false; }, 300);
-      });
-      state.incantesimiAggiuntivi = merged;
+  }
+
+  _db.ref('state/incantesimiDeleted').on('value', function(delSnap) {
+    var dv = delSnap.val();
+    var parsed = Array.isArray(dv) ? dv.filter(Boolean) : (dv && typeof dv === 'object' ? Object.keys(dv).map(function(k){ return dv[k]; }).filter(Boolean) : []);
+    if (parsed.length > 0) {
+      state.incantesimiDeleted = parsed;
+      _attachIncantesimiListener();
     } else {
-      state.incantesimiAggiuntivi = existing;
+      _db.ref('state/config/incantesimiDeleted').once('value', function(cfgSnap) {
+        var cv = cfgSnap.val();
+        state.incantesimiDeleted = Array.isArray(cv) ? cv.filter(Boolean) : [];
+        _attachIncantesimiListener();
+      }, function() {
+        state.incantesimiDeleted = [];
+        _attachIncantesimiListener();
+      });
     }
-    if (state.section === 'incantesimi') renderMain();
+  }, function(err) {
+    console.warn('[Firebase] Lettura state/incantesimiDeleted bloccata, uso state/config/incantesimiDeleted:', err && err.message);
+    _db.ref('state/config/incantesimiDeleted').once('value', function(cfgSnap) {
+      var cv = cfgSnap.val();
+      state.incantesimiDeleted = Array.isArray(cv) ? cv.filter(Boolean) : [];
+      _attachIncantesimiListener();
+    }, function() {
+      state.incantesimiDeleted = [];
+      _attachIncantesimiListener();
+    });
   });
-  }); // fine incantesimiDeleted.on
 
   // ---- WORLDBUILDING: agganciato dentro il listener mappa (vedi sotto) ----
 
@@ -6485,15 +6455,65 @@ function _spellMetaScore(x) {
   if (x.descrizione) sc += Math.min(3, Math.floor(String(x.descrizione).length / 100));
   return sc;
 }
+function _cleanIncantesimiList(rawArr) {
+  var _deleted = state.incantesimiDeleted || [];
+  var _deletedIds = {}, _deletedNomi = {};
+  _deleted.forEach(function(d){
+    if (!d) return;
+    var ds = String(d);
+    if (ds.indexOf('nome:') === 0) _deletedNomi[_normSpellName(ds.slice(5))] = 1;
+    else _deletedIds[ds] = 1;
+  });
+  var ALIAS = {'mending':'riparare','repair':'riparare','mage hand':'mano magica','prestidigitation':'prestidigitazione','minor illusion':'illusione minore'};
+  var seenByKey = {}, out = [];
+  (rawArr || []).forEach(function(x, idx){
+    if (!x) return;
+    if (!x.id) x = Object.assign({}, x, {id: 'inc_legacy_' + idx});
+    var k = _normSpellName(x.nome);
+    if (!k) return;
+    if (_deletedIds[x.id] || _deletedNomi[k]) return;
+    if (ALIAS[k]) return;
+    if (!seenByKey[k]) {
+      seenByKey[k] = x;
+      out.push(x);
+    } else if (_spellMetaScore(x) > _spellMetaScore(seenByKey[k])) {
+      out[out.indexOf(seenByKey[k])] = x;
+      seenByKey[k] = x;
+    }
+  });
+  return out;
+}
 function fbSaveIncantesimiDeleted() {
   if (!_db) return;
-  _db.ref('state/incantesimiDeleted').set(state.incantesimiDeleted && state.incantesimiDeleted.length > 0 ? state.incantesimiDeleted : null);
+  var payload = (state.incantesimiDeleted && state.incantesimiDeleted.length > 0) ? state.incantesimiDeleted.slice() : null;
+  _db.ref('state/incantesimiDeleted').set(payload, function(err) {
+    if (err) {
+      console.error('[Firebase] Scrittura state/incantesimiDeleted rifiutata:', err.message || err, '— uso fallback state/config/incantesimiDeleted');
+      _db.ref('state/config/incantesimiDeleted').set(payload, function(err2) {
+        if (err2) {
+          console.error('[Firebase] Fallback state/config/incantesimiDeleted rifiutato:', err2.message || err2);
+          if (typeof notify === 'function') notify('Errore permessi Firebase (incantesimiDeleted): ' + (err2.message || err2), 'err');
+        }
+      });
+    } else {
+      _db.ref('state/config/incantesimiDeleted').set(payload, function(err2) {
+        if (err2) console.warn('[Firebase] Backup state/config/incantesimiDeleted non scritto:', err2.message || err2);
+      });
+    }
+  });
 }
 function fbSaveIncantesimiAggiuntivi() {
   if (!_db) return;
   _localWrite.incantesimiAggiuntivi = true;
-  _db.ref('state/incantesimiAggiuntivi').set(state.incantesimiAggiuntivi.length > 0 ? state.incantesimiAggiuntivi : null, function(){
-    setTimeout(function(){ _localWrite.incantesimiAggiuntivi = false; }, 300);
+  var payload = (state.incantesimiAggiuntivi && state.incantesimiAggiuntivi.length > 0)
+    ? JSON.parse(JSON.stringify(state.incantesimiAggiuntivi))
+    : null;
+  _db.ref('state/incantesimiAggiuntivi').set(payload, function(err){
+    setTimeout(function(){ _localWrite.incantesimiAggiuntivi = false; }, 600);
+    if (err) {
+      console.error('[Firebase] Scrittura state/incantesimiAggiuntivi rifiutata:', err.message || err);
+      if (typeof notify === 'function') notify('Errore salvataggio Firebase Incantesimi: ' + (err.message || err), 'err');
+    }
   });
 }
 
@@ -7808,7 +7828,6 @@ var SRD_INCANTESIMI = [
 {id:'srd_sp_152',nome:'Arma Spirituale',livello:2,scuola:'Invocazione',tempoDiLancio:'1 azione bonus',gittata:'18 metri',durata:'1 minuto',descrizione:'In un punto nella gittata, crei un’arma spettrale fluttuante, che resta per la durata o finché non lanci di nuovo questo incantesimo. Quando lanci l’incantesimo, puoi effettuare un attacco da mischia con incantesimo contro una creatura entro 1,5 metri dall’arma. Se colpisci, il bersaglio subisce danni da forza pari a 1d8 + il tuo modificatore di caratteristica da incantatore. Durante il tuo turno, con un’azione bonus, puoi spostare l’arma di 6 metri e ripetere l’attacco contro una creatura entro 1,5 metri dall’arma.\n\nL’arma può assumere qualsiasi forma tu voglia. I chierici di divinità che sono associate a un’arma particolare (la mazza di S. Cutberto e il martello di Thor) generano l’effetto di questo incantesimo a forma di quell’arma.',altiLivelli:'Quando lanci questo incantesimo usando uno slot incantesimo di 3° livello o più alto, il danno aumenta di 1d8 per ogni due livelli dello slot sopra il 2°',componenti:["V","S"],rituale:false,concentrazione:false,classi:["Chierico"]},
 {id:'srd_sp_155',nome:'Aura Magica dell’Arcanista',livello:2,scuola:'Illusione',tempoDiLancio:'1 azione',gittata:'Contatto',durata:'24 ore',descrizione:'Poni un’illusione su di una creatura od oggetto con cui sei in contatto, così che gli incantesimi di divinazione rivelino false informazioni su di esso. Il bersaglio può essere una creatura consenziente o un oggetto che non sia trasportato o indossato da un’altra creatura. Quando lanci questo incantesimo, scegli uno o entrambi i seguenti effetti. L’effetto permane per la durata. Se esegui questo incantesimo sulla stessa creatura od oggetto ogni giorno per 30 giorni, piazzando ogni volta lo stesso effetto, l’illusione permarrà finché non viene dissolta.Aura FalsaCambi il modo in cui il bersaglio risulta a incantesimi ed effetti magici, come individuazione del magico, che individuano le aure magiche. Puoi far apparire magico un oggetto normale, non magico un oggetto magico, o cambiare l’aura magica dell’oggetto così che sembri appartenere a una scuola di magia di tua scelta. Quando impieghi questo effetto su di un oggetto, puoi far sì che la falsa magia sia apparente a qualsiasi creatura che lo manipoli.MascherareCambi il modo in cui il bersaglio risulta a incantesimi ed effetti magici che individuano il tipo di creatura o allineamento, come l’attivazione dell’incantesimo simbolo. Scegli un tipo di creatura o allineamento, e gli altri incantesimi ed effetti magici considereranno il bersaglio come fosse una creatura di quel tipo o di quell’allineamento, e non più di quello originale.',componenti:["V","S","M"],valMateria:'un piccolo quadretto di seta',consumaMateria:false,rituale:false,concentrazione:false,classi:["Mago"]},
 {id:'srd_sp_158',nome:'Bagliore Lunare',livello:2,scuola:'Invocazione',tempoDiLancio:'1 azione',gittata:'36 metri',durata:'Concentrazione, massimo 1 minuto',descrizione:'Un fascio argenteo di luce pallida risplende in un cilindro di raggio 1,5 metri, alto 12 metri centrato in un punto a gittata. Fino al termine dell’incantesimo, una luce fioca riempie il cilindro.\n\nQuando una creatura entra nell’area dell’incantesimo per la prima volta durante un turno o inizia qui il suo turno, è avvolta da fiamme spettrali che provocano un dolore terribile, e deve effettuare un tiro salvezza su Costituzione. Se fallisce il tiro salvezza subisce 2d10 danni radianti, o la metà di questi danni se lo supera. Un mutaforma effettua il tiro salvezza con svantaggio. Se lo fallisce ritorna immediatamente alla sua forma originale e non può assumere una forma diversa finché non esce dalla luce dell’incantesimo.\n\nDurante ciascun tuo turno dopo aver lanciato l’incantesimo, puoi usare un’azione per muovere il fascio di 18 metri in qualsiasi direzione.',altiLivelli:'Quando lanci questo incantesimo usando uno slot incantesimo di 3° livello o più alto, il danno aumenta di 1d10 per ogni livello dello slot sopra il 2°.',componenti:["V","S","M"],valMateria:'diversi semi di bella di notte e un pezzo di felpato opalescente',consumaMateria:false,rituale:false,concentrazione:true,classi:["Druido"]},
-{id:'srd_sp_062',nome:'Blocca la Persona',livello:2,scuola:'Ammaliamento',tempoDiLancio:'1 azione',gittata:'18 m',durata:'Concentrazione, fino a 1 min.',descrizione:'Paralizza un umanoide che riesci a vedere. CD SAG ogni round per liberarsi. I colpi in mischia entro 1,5 m dalla creatura paralizzata sono critici automatici.',classi:["Bardo","Chierico","Druido","Mago","Stregone","Warlock"]},
 {id:'srd_sp_164',nome:'Blocca Persone',livello:2,scuola:'Ammaliamento',tempoDiLancio:'1 azione',gittata:'18 metri',durata:'Concentrazione, massimo 1 minuto',descrizione:'Scegli un umanoide a gittata e che puoi vedere. Il bersaglio deve superare un tiro salvezza su Saggezza o restare paralizzato per la durata. Al termine di ciascun suo turno, il bersaglio può effettuare un altro tiro salvezza su Saggezza. Se lo supera, per quel bersaglio l’incantesimo ha termine.',altiLivelli:'Quando lanci questo incantesimo usando uno slot incantesimo di 3° livello o più alto, puoi aggiungere una creatura come bersaglio per ogni livello dello slot sopra il 2°. Quando lanci l’incantesimo, gli umanoidi bersaglio devono trovarsi entro 9 metri l’uno dall’altro.',componenti:["V","S","M"],valMateria:'un piccolo pezzo dritto di ferro',consumaMateria:false,rituale:false,concentrazione:true,classi:["Bardo","Chierico","Druido","Mago","Stregone","Warlock"]},
 {id:'srd_sp_165',nome:'Bocca Magica',livello:2,scuola:'Illusione',tempoDiLancio:'1 minuto',gittata:'9 metri',durata:'Finché non viene dissolto',descrizione:'Impianti un messaggio in un oggetto a gittata, messaggio che viene pronunciato quando si soddisfa la condizione di attivazione. Scegli un oggetto che puoi vedere e che non sia indossato o trasportato da un’altra creatura. Poi pronuncia il messaggio, che deve essere di 25 parole o meno, ma può essere distribuito in un periodo di massimo 10 minuti. Infine, determina la circostanza che attiverà l’incantesimo, affinché questo trasmetta il tuo messaggio.\n\nQuando la circostanza si manifesta, una bocca magica appare sull’oggetto e recita il messaggio con la tua voce e allo stesso volume con cui l’hai pronunciato. Se l’oggetto da te scelto ha una bocca o qualcosa che assomiglia a una bocca (per esempio, la bocca di una statua), la bocca magica appare così che le parole sembrino provenire dalla bocca dell’oggetto. Quando lanci questo incantesimo, puoi far sì che l’incantesimo termini dopo aver trasmesso il suo messaggio, o che perduri e ripeta il messaggio ogni volta che la condizione si attiva.\n\nLa circostanza di attivazione può essere generica o dettagliata quanto desideri, ma deve essere basata su condizioni visibili o udibili che avvengono entro 9 metri dall’oggetto. Per esempio, potresti istruire la bocca di parlare quando una qualsiasi creatura si avvicina entro 9 metri dall’oggetto o quando una campanella d’argento suona entro 9 metri da esso.',componenti:["V","S","M"],valMateria:'un piccolo pezzo di favo e polvere di giada del valore di almeno 10 mo, che l’incantesimo consuma',consumaMateria:false,rituale:true,concentrazione:false,classi:["Artificere","Bardo","Mago"]},
 {id:'srd_sp_166',nome:'Calmare Emozioni',livello:2,scuola:'Ammaliamento',tempoDiLancio:'1 azione',gittata:'18 metri',durata:'Concentrazione, massimo 1 minuto',descrizione:'Tenti di sopprimere le forti emozioni in un gruppo di persone. Ogni umanoide in una sfera di 6 metri di raggio centrata su di un punto a gittata da te scelto, deve effettuare un tiro salvezza su Carisma; se lo desidera, una creatura può scegliere di fallire questo tiro salvezza. Se una creatura fallisce il tiro salvezza, scegli uno di questi due effetti.PlacarePuoi sopprimere qualsiasi effetto che renda il bersaglio affascinato o spaventato. Quando questo incantesimo termina, gli effetti soppressi riprendono, purché la loro durata non sia nel frattempo esaurita.IndifferenzaPuoi rendere un bersaglio indifferente nei confronti di una creatura di tua scelta, verso la quale è ostile. Questa indifferenza termina se il bersaglio viene attaccato o danneggiato da un incantesimo o se vede uno dei suoi amici venir danneggiato. Quando l’incantesimo termina, la creatura diventa di nuovo ostile, a meno che il GM non determini diversamente.',componenti:["V","S"],rituale:false,concentrazione:true,classi:["Bardo","Chierico"]},
@@ -7958,7 +7977,6 @@ var SRD_INCANTESIMI = [
 {id:'srd_sp_386',nome:'Tentacoli Neri',livello:4,scuola:'Evocazione',tempoDiLancio:'1 azione',gittata:'27 metri',durata:'Concentrazione, massimo 1 minuto',descrizione:'Viscidi tentacoli d’ebano riempiono un quadrato di 6 metri di lato sul terreno, a gittata e che puoi vedere. Per la durata dell’incantesimo, questi tentacoli trasformano l’area in terreno difficile.\n\nQuando una creatura entra nell’area soggetta per la prima volta in un turno o comincia qui il suo turno, la creatura deve superare un tiro salvezza su Destrezza o subire 3d6 danni contundenti e rimanere intralciata dai tentacoli fino al termine dell’incantesimo. Una creatura che inizia il suo turno nell’area ed è già intralciata dai tentacoli, subisce 3d6 danni contundenti.\n\nUna creatura intralciata dai tentacoli può usare la sua azione per effettuare una prova di Forza o Destrezza (a sua scelta) contro la CD del tiro salvezza dell’incantesimo. Se la supera, si libera.',componenti:["V","S","M"],valMateria:'un pezzo di tentacolo di una piovra gigante o di un calamaro gigante',consumaMateria:false,rituale:false,concentrazione:true,classi:["Mago"]},
 {id:'srd_sp_388',nome:'Terreno Illusorio',livello:4,scuola:'Illusione',tempoDiLancio:'10 minuti',gittata:'90 metri',durata:'24 ore',descrizione:'Fai sì che un pezzo di terreno naturale a gittata, in un cubo di 45 metri di spigolo, appaia, risuoni e odori come qualche altro tipo di terreno naturale. Di conseguenza, campi aperti o una strada possono essere trasformati in un acquitrino, colline, un crepaccio o qualche altro tipo di terreno difficile o invalicabile. Un laghetto può essere trasformato in una radura erbosa, un precipizio in una lieve pendenza, un burrone cosparso di rocce in una strada ampia e liscia. Le strutture edificate, l’equipaggiamento e le creature all’interno dell’area non mutano d’aspetto.\n\nLe peculiarità tattili del terreno sono immutate, così che le creature che entrano nell’area è probabile che svelino l’illusione. Se al contatto la differenza non è ovvia, una creatura che esamina con cautela l’illusione può tentare una prova di Intelligenza (Indagare) contro la CD del tiro salvezza dei tuoi incantesimi per dubitare di essa. Una creatura che riconosca l’illusione per quello che è, la percepisce come una vaga immagine sovrapposta al terreno.',componenti:["V","S","M"],valMateria:'una pietra, un rametto e un pezzo di pianta verde',consumaMateria:false,rituale:false,concentrazione:false,classi:["Bardo","Druido","Mago","Warlock"]},
 {id:'srd_sp_149',nome:'Animare Oggetti',livello:5,scuola:'Trasmutazione',tempoDiLancio:'1 minuto',gittata:'36 metri',durata:'Concentrazione, massimo 1 minuto',descrizione:'Gli oggetti prendono vita al tuo comando. Scegli fino a dieci oggetti non magici a gittata e che non siano indossati o trasportati. I bersagli Medi contano come due oggetti, i bersagli Grandi contano come quattro oggetti, i bersagli Enormi contano come otto oggetti. Non puoi animare oggetti di taglia più grossa di Enorme. Ogni bersaglio si anima e diventa una creatura sotto il tuo controllo fino al termine dell’incantesimo o finché non viene ridotto a 0 punti ferita.\n\nCon un’azione bonus, puoi comandare mentalmente qualsiasi creatura che hai generato con questo incantesimo e che si trovi entro 150 metri da te (se controlli più creature, puoi comandarne solo alcune o tutte allo stesso tempo, impartendo lo stesso comando a ciascuna). Decidi tu quale azione intraprenderà la creatura e dove si muoverà durante il suo turno successivo, o puoi emettere un comando generico, come quello di fare la guardia a una particolare stanza o corridoio. Se non impartisci comandi, la creatura si limiterà a difendersi dalle creature ostili. Una volta dato un ordine, la creatura continuerà a seguirlo finché non avrà completato il suo compito.Statistiche degli Oggetti AnimatiTagliaPFCAAttaccoForDesMinuscola2018+8 colpire, 1d4 + 4 danni418Piccola2516+6 colpire, 1d8 + 2 danni614Media4013+5 colpire, 2d6 + 1 danni1012Grande5010+6 colpire, 2d10 + 2 danni1410Enorme8010+8 colpire, 2d12 + 4 danni186Un oggetto animato è un costrutto con CA, punti ferita, attacchi, Forza e Destrezza in base alla sua taglia. Il suo punteggio di Costituzione è 10, e i suoi punteggi di Intelligenza e Saggezza sono 3, mentre il punteggio di Carisma è 1. Ha velocità 9 metri; se l’oggetto è privo di gambe o altre appendici che può usare per muoversi, ha invece velocità di volo 9 metri e può fluttuare. Se l’oggetto è ancorato a una superficie o un oggetto più grosso, come una catena attaccata al muro, la sua velocità è 0. Possiede vista cieca con un raggio di 9 metri ed è cieco oltre questa distanza. Quando l’oggetto animato scende a 0 punti ferita, ritorna alla sua normale forma di oggetto, e tutti i danni in eccesso vengono inflitti alla sua forma originale.\n\nSe comandi a un oggetto di attaccare, questo può effettuare un singolo attacco da mischia contro una creatura entro 1,5 metri da esso. Effettua un attacco di schianto con un bonus di attacco e danni contundenti determinati dalla sua taglia. Il GM potrebbe determinare che a seconda della sua forma, un oggetto potrebbe invece infliggere danni taglienti o perforanti.',altiLivelli:'Quando lanci questo incantesimo usando uno slot incantesimo di 6° livello o più alto, puoi animare due oggetti aggiuntivi per ogni livello dello slot sopra il 5°.',componenti:["V","S"],rituale:false,concentrazione:true,classi:["Artificere","Bardo","Mago","Stregone"]},
-{id:'srd_sp_063',nome:'Blocca il Mostro',livello:5,scuola:'Ammaliamento',tempoDiLancio:'1 azione',gittata:'27 m',durata:'Concentrazione, fino a 1 min.',descrizione:'Come Blocca la Persona ma funziona su qualsiasi creatura (non solo umanoidi). CD SAG ogni round.',classi:["Bardo","Chierico","Druido","Mago","Stregone","Warlock"]},
 {id:'srd_sp_163',nome:'Blocca Mostri',livello:5,scuola:'Ammaliamento',tempoDiLancio:'1 azione',gittata:'27 metri',durata:'Concentrazione, massimo 1 minuto',descrizione:'Scegli una creatura a gittata e che puoi vedere. Il bersaglio deve superare un tiro salvezza su Saggezza, o restare paralizzato per la durata. Questo incantesimo non ha effetto su non morti o costrutti. Al termine di ciascun suo turno, il bersaglio può effettuare un altro tiro salvezza su Saggezza. Se lo supera, per quel bersaglio l’incantesimo ha termine.',altiLivelli:'Quando lanci questo incantesimo usando uno slot incantesimo di 6° livello o più alto, puoi aggiungere una creatura come bersaglio per ogni livello dello slot sopra il 5°. Quando lanci l’incantesimo, le creature bersaglio devono trovarsi entro 9 metri l’una dall’altra.',componenti:["V","S","M"],valMateria:'un piccolo pezzo dritto di ferro',consumaMateria:false,rituale:false,concentrazione:true,classi:["Bardo","Mago","Stregone","Warlock"]},
 {id:'srd_sp_177',nome:'Cerchio di Teletrasporto',livello:5,scuola:'Evocazione',tempoDiLancio:'1 minuto',gittata:'3 metri',durata:'1 round',descrizione:'Mentre lanci l’incantesimo, tracci un cerchio di 3 metri di diametro sul pavimento, inscritto con sigilli che collegano il posto in cui ti trovi a un cerchio di teletrasporto permanente di tua scelta, di cui conosci la sequenza dei sigilli e che si trovi sullo stesso piano di esistenza in cui ti trovi tu. Un portale luminoso si apre all’interno del cerchio tracciato da te e resta aperto fino al termine del tuo prossimo turno. Qualsiasi creatura che entri nel portale, riappare istantaneamente entro 1,5 metri dal cerchio di destinazione o nello spazio non occupato più vicino, se non può comparire entro 1,5 metri da esso.\n\nMolti grandi templi, gilde, e altri luoghi importanti possiedono dei cerchi di teletrasporto permanenti, incisi da qualche parte nelle loro prossimità. Ciascuno di questi cerchi possiede una sequenza di sigilli unica: una serie di rune magiche disposte seguendo una trama precisa. Quando ottieni la capacità di lanciare questo incantesimo, apprendi le sequenze di sigilli di due destinazioni sul Piano Materiale, determinate dal GM. Nel corso delle tue avventure puoi imparare nuove sequenze di sigilli. Puoi mandare a memoria una sequenza di sigilli dopo averla studiata per almeno 1 minuto.\n\nPuoi creare un cerchio di teletrasporto permanente eseguendo questo incantesimo nello stesso luogo ogni giorno per un anno. Non devi usare il cerchio di teletrasporto quando lanci l’incantesimo in questo modo.',componenti:["V","M"],valMateria:'gessi e inchiostri rari infusi di gemme preziose del valore di almeno 50 mo, che l’incantesimo consuma',consumaMateria:false,rituale:false,concentrazione:false,classi:["Bardo","Mago","Stregone","Warlock"]},
 {id:'srd_sp_182',nome:'Colpo Infuocato',livello:5,scuola:'Invocazione',tempoDiLancio:'1 azione',gittata:'18 metri',durata:'Istantanea',descrizione:'Una colonna verticale di fuoco divino scende dal cielo e si abbatte sul luogo da te specificato. Ogni creatura in un cilindro di 3 metri di raggio e alto 12 metri centrato su di un punto a gittata deve effettuare un tiro salvezza su Destrezza. Una creatura subisce 4d6 danni da fuoco e 4d6 danni radianti se fallisce il tiro salvezza, o la metà di questi danni se lo supera.',altiLivelli:'Quando lanci questo incantesimo usando uno slot incantesimo di 6° livello o più alto, il danno da fuoco o il danno radiante (a tua scelta) aumenta di 1d6 per ogni livello dello slot sopra il 5°.',componenti:["V","S","M"],valMateria:'pizzico di zolfo',consumaMateria:false,rituale:false,concentrazione:false,classi:["Chierico"]},
@@ -19443,7 +19461,17 @@ function renderIncantesimiAggiuntivi() {
 
   if (filtered.length === 0) {
     var empty = document.createElement('div'); empty.className = 'empty-state panel-glass'; empty.style.cssText = 'margin:1.5rem;';
-    empty.innerHTML = '<div class="rune">✨</div><h2>Nessun incantesimo</h2><p>' + (isAdmin() ? 'Aggiungi il primo incantesimo.' : 'Nessun incantesimo aggiuntivo disponibile.') + '</p>';
+    empty.innerHTML = '<div class="rune">✨</div><h2>Nessun incantesimo</h2><p>' + (isAdmin() ? 'Aggiungi il primo incantesimo o importa il catalogo SRD.' : 'Nessun incantesimo aggiuntivo disponibile.') + '</p>';
+    if (isAdmin() && all.length === 0 && typeof SRD_INCANTESIMI !== 'undefined' && SRD_INCANTESIMI.length > 0) {
+      var impBtn = document.createElement('button'); impBtn.className = 'btn-gold'; impBtn.style.marginTop = '0.75rem';
+      impBtn.textContent = 'Importa Catalogo SRD';
+      impBtn.onclick = function() {
+        state.incantesimiAggiuntivi = _cleanIncantesimiList(SRD_INCANTESIMI).sort(function(a,b){ return (a.nome||'').localeCompare(b.nome||'','it'); });
+        fbSaveIncantesimiAggiuntivi();
+        renderMain();
+      };
+      empty.appendChild(impBtn);
+    }
     frag.appendChild(empty);
   } else {
     var grid = document.createElement('div'); grid.className = 'container-main pb-20';
