@@ -18418,9 +18418,10 @@ function renderScheda() {
     d.textContent=text; return d;
   }
   function makeBubble(checked,onChange){
+    var v=!!checked;
     var bub=document.createElement('div');
-    bub.style.cssText='width:9px;height:9px;border-radius:50%;border:1.5px solid #555;cursor:pointer;flex-shrink:0;background:'+(checked?'#111':'transparent')+';';
-    bub.onclick=function(){var v=this.style.background==='transparent';this.style.background=v?'#111':'transparent';onChange(v);};
+    bub.style.cssText='width:9px;height:9px;border-radius:50%;border:1.5px solid #555;cursor:pointer;flex-shrink:0;background:'+(v?'#111':'transparent')+';';
+    bub.onclick=function(){v=!v;this.style.background=v?'#111':'transparent';onChange(v);};
     return bub;
   }
   function makeStatBox(name,statKey){
