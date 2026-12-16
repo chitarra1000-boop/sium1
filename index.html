@@ -9765,7 +9765,8 @@ function _renderTipoSelectorModal(onSelect) {
         { key: 'brancalonia', label: 'Brancalonia', thumb: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjBkMDcwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEyIDJMMiA3bDEwIDUgMTAtNS0xMC01ek0yIDE3bDEwIDUgMTAtNU0yIDEybDEwIDUgMTAtNSIvPjwvc3ZnPg==', desc: 'Spaghetti Fantasy' }
     ,
         { key: 'sw5e', label: 'Star Wars 5e', thumb: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjBkMDcwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEyIDJMMiA3bDEwIDUgMTAtNS0xMC01ek0yIDE3bDEwIDUgMTAtNU0yIDEybDEwIDUgMTAtNSIvPjwvc3ZnPg==', desc: 'Sci-Fi 5e Engine' },
-        { key: 'baker_street', label: 'Baker Street', thumb: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjBkMDcwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMTEiIGN5PSIxMSIgcj0iOCIvPjxsaW5lIHgxPSIyMSIgeTE9IjIxIiB4Mj0iMTYuNjUiIHkyPSIxNi42NSIvPjwvc3ZnPg==', desc: 'Sherlock Holmes RPG' }
+        { key: 'baker_street', label: 'Baker Street', thumb: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjBkMDcwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMTEiIGN5PSIxMSIgcj0iOCIvPjxsaW5lIHgxPSIyMSIgeTE9IjIxIiB4Mj0iMTYuNjUiIHkyPSIxNi42NSIvPjwvc3ZnPg==', desc: 'Sherlock Holmes RPG' },
+        { key: 'daggerheart', label: 'Daggerheart', thumb: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjBkMDcwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE5IDE0YzEuNS0xLjUgMy0zLjIgMy01LjVBNS41IDUuNSAwIDAgMCAxNi41IDNjLTEuOCAwLTMgLjUtNC41IDItMS41LTEuNS0yLjctMi00LjUtMkE1LjUgNS41IDAgMCAwIDIgOC41YzAgMi4zIDEuNSA0IDMgNS41bDcgN3oiLz48cGF0aCBkPSJNMTIgMnYxNE05IDZoNiIvPjwvc3ZnPg==', desc: 'Darrington Press RPG (IT)' }
       ];
   Object.keys(SHEET_DEFS).forEach(function(k) {
     var thumb = SHEET_DEFS[k].thumbnail;
@@ -18034,6 +18035,8 @@ function _newScheda() {
           ns = window._sw5eDefault ? window._sw5eDefault(nid) : { id: nid, schedaTipo: 'sw5e' };
         } else if (tipo === 'baker_street') {
           ns = window._bakerStreetDefault ? window._bakerStreetDefault(nid) : { id: nid, schedaTipo: 'baker_street' };
+        } else if (tipo === 'daggerheart') {
+          ns = window._daggerheartDefault ? window._daggerheartDefault(nid) : { id: nid, schedaTipo: 'daggerheart' };
       } else {
         ns = { id: nid, nome: '', schedaTipo: tipo, annotations: {}, annotPage: 0 };
       }
@@ -18338,6 +18341,7 @@ function renderScheda() {
     if (_sTipo === 'brancalonia' && window.renderBrancaloniaSheet) return window.renderBrancaloniaSheet(state.scheda);
     if (_sTipo === 'sw5e' && window.renderSW5eSheet) return window.renderSW5eSheet(state.scheda);
     if (_sTipo === 'baker_street' && window.renderBakerStreetSheet) return window.renderBakerStreetSheet(state.scheda);
+    if (_sTipo === 'daggerheart' && window.renderDaggerheartSheet) return window.renderDaggerheartSheet(state.scheda);
   if (_sTipo !== 'normale' && SHEET_DEFS[_sTipo]) return _renderAltSheet(_sTipo);
 
   var wrap=document.createElement('div');
@@ -26296,6 +26300,7 @@ function renderArchivio() {
 <script src="baker_street.js"></script>
 <script src="pokemon.js"></script>
   <script src="naruto.js"></script>
+  <script src="daggerheart.js"></script>
 </body>
 </html>
 
