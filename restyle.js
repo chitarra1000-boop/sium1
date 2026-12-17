@@ -628,6 +628,13 @@
     if (!doc) { page.appendChild(h('div', { class: 'rs-empty', text: 'Scheda non trovata (potrebbe essere in caricamento o eliminata).' })); return page; }
 
     var hero = h('div', { class: 'rs-doc-hero' });
+    if (doc.img && validImg(doc.img)) {
+      var bgEl = h('div', { class: 'rs-bg', style: 'background-image:' + cssUrl(doc.img) + ';' });
+      var probe = new Image();
+      probe.onerror = function () { if (bgEl.parentNode) bgEl.remove(); };
+      probe.src = doc.img;
+      hero.appendChild(bgEl);
+    }
     var hb = h('div', { class: 'rs-doc-hero-body' });
     hb.appendChild(h('div', null, [h('div', { class: 'rs-edit-kind', style: 'color:var(--gold);margin-bottom:0.3rem;', text: K.one }), h('h1', { class: 'rs-title rs-h1', text: doc.name })]));
     if (D) {
@@ -659,23 +666,7 @@
       blocks.forEach(function (b, i) { blocksWrap.appendChild(h('div', { class: 'rs-block' }, [editing ? editBlock(b, ctx, i) : viewBlock(b)])); });
     }
     paint();
-    /* layout: immagine a sinistra (intera, non ritagliata) + contenuti a destra */
-    var layout = h('div', { class: 'rs-doc-layout' });
-    var side = h('div', { class: 'rs-doc-side' });
-    var figure = h('div', { class: 'rs-doc-figure' });
-    if (doc.img && validImg(doc.img)) {
-      var im = h('img', { src: doc.img, alt: doc.name, loading: 'lazy' });
-      im.onerror = function () { figure.innerHTML = ''; figure.appendChild(h('div', { class: 'rs-doc-ph', style: artStyle(id), text: K.glyph })); };
-      figure.appendChild(im);
-    } else {
-      figure.appendChild(h('div', { class: 'rs-doc-ph', style: artStyle(id), text: K.glyph }));
-    }
-    side.appendChild(figure);
-    if (D) side.appendChild(h('button', { class: 'rs-btn sm', style: 'margin-top:0.6rem;width:100%;justify-content:center;', text: doc.img ? '✎ Cambia immagine' : '＋ Aggiungi immagine (URL)', onclick: function () { editDocCard(kind, id); } }));
-    var mainCol = h('div', { class: 'rs-doc-main' });
-    mainCol.appendChild(blocksWrap);
-    layout.appendChild(side); layout.appendChild(mainCol);
-    page.appendChild(layout);
+    page.appendChild(blocksWrap);
     if (editing) {
       var add = h('div', { class: 'rs-addbar' }, [h('span', { text: 'Aggiungi blocco:' })]);
       [['title', 'Titolo'], ['subtitle', 'Sottotitolo'], ['text', 'Paragrafo'], ['table', 'Tabella'], ['image', 'Immagine']].forEach(function (t) {
@@ -686,7 +677,7 @@
           blocks.push(nb); saveBlocks(kind, id, blocks, true); paint();
         } }));
       });
-      mainCol.appendChild(add);
+      page.appendChild(add);
     }
 
     if (kind === 'classes') {
