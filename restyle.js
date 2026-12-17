@@ -172,17 +172,21 @@
 
   /* ---------- navigazione ---------- */
   function rsEnsureLibri() {
-    if (state.libriCustom === null) {
+    if (typeof window._ensureLibriListeners === 'function') {
+      window._ensureLibriListeners();
+      return;
+    }
+    if (state.libriCustom === null && _db) {
       state.libriCustom = {};
-      _db && _db.ref('libri/books').on('value', function (snap) {
+      _db.ref('libri/books').on('value', function (snap) {
         state.libriCustom = snap.val() || {};
         if (state.section === 'libri') renderMain();
       });
     }
-    if (state.libriPreferiti === undefined) {
+    if (state.libriPreferiti === undefined && _db) {
       state.libriPreferiti = {};
       var u = state.currentUser ? state.currentUser.username : '_guest';
-      _db && _db.ref('libri/preferiti/' + u).on('value', function (snap) {
+      _db.ref('libri/preferiti/' + u).on('value', function (snap) {
         state.libriPreferiti = snap.val() || {};
         if (state.section === 'libri') renderMain();
       });
@@ -190,6 +194,13 @@
   }
   function rsGo(sec) {
     if (sec === 'libri') rsEnsureLibri();
+    if (sec === 'schedepg') {
+      state.schedePGViewMode = false;
+      state.schedePGOpenChar = null;
+      state.schedaAttivaId = null;
+      state.scheda = {};
+      state.companions = {};
+    }
     if (sec === 'emporio' && state.section !== 'emporio') state.emporioTab = 'normale';
     state.section = sec;
     state.sidebarOpen = false;
@@ -617,7 +628,6 @@
     if (!doc) { page.appendChild(h('div', { class: 'rs-empty', text: 'Scheda non trovata (potrebbe essere in caricamento o eliminata).' })); return page; }
 
     var hero = h('div', { class: 'rs-doc-hero' });
-    if (doc.img) hero.appendChild(h('div', { class: 'rs-bg', style: 'background-image:' + cssUrl(doc.img) + ';' }));
     var hb = h('div', { class: 'rs-doc-hero-body' });
     hb.appendChild(h('div', null, [h('div', { class: 'rs-edit-kind', style: 'color:var(--gold);margin-bottom:0.3rem;', text: K.one }), h('h1', { class: 'rs-title rs-h1', text: doc.name })]));
     if (D) {
@@ -648,7 +658,24 @@
       if (!blocks.length) blocksWrap.appendChild(h('div', { class: 'rs-empty', text: editing ? 'Nessun contenuto. Aggiungi il primo blocco qui sotto.' : 'Nessun contenuto ancora.' }));
       blocks.forEach(function (b, i) { blocksWrap.appendChild(h('div', { class: 'rs-block' }, [editing ? editBlock(b, ctx, i) : viewBlock(b)])); });
     }
-    paint(); page.appendChild(blocksWrap);
+    paint();
+    /* layout: immagine a sinistra (intera, non ritagliata) + contenuti a destra */
+    var layout = h('div', { class: 'rs-doc-layout' });
+    var side = h('div', { class: 'rs-doc-side' });
+    var figure = h('div', { class: 'rs-doc-figure' });
+    if (doc.img && validImg(doc.img)) {
+      var im = h('img', { src: doc.img, alt: doc.name, loading: 'lazy' });
+      im.onerror = function () { figure.innerHTML = ''; figure.appendChild(h('div', { class: 'rs-doc-ph', style: artStyle(id), text: K.glyph })); };
+      figure.appendChild(im);
+    } else {
+      figure.appendChild(h('div', { class: 'rs-doc-ph', style: artStyle(id), text: K.glyph }));
+    }
+    side.appendChild(figure);
+    if (D) side.appendChild(h('button', { class: 'rs-btn sm', style: 'margin-top:0.6rem;width:100%;justify-content:center;', text: doc.img ? '✎ Cambia immagine' : '＋ Aggiungi immagine (URL)', onclick: function () { editDocCard(kind, id); } }));
+    var mainCol = h('div', { class: 'rs-doc-main' });
+    mainCol.appendChild(blocksWrap);
+    layout.appendChild(side); layout.appendChild(mainCol);
+    page.appendChild(layout);
     if (editing) {
       var add = h('div', { class: 'rs-addbar' }, [h('span', { text: 'Aggiungi blocco:' })]);
       [['title', 'Titolo'], ['subtitle', 'Sottotitolo'], ['text', 'Paragrafo'], ['table', 'Tabella'], ['image', 'Immagine']].forEach(function (t) {
@@ -659,7 +686,7 @@
           blocks.push(nb); saveBlocks(kind, id, blocks, true); paint();
         } }));
       });
-      page.appendChild(add);
+      mainCol.appendChild(add);
     }
 
     if (kind === 'classes') {

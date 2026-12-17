@@ -2847,6 +2847,9 @@ window.renderDaggerheartSheet = function(scheda) {
   refreshTabStyles();
   nav.appendChild(tabWrap);
 
+  var _zoomSlot = document.createElement('span');
+  nav.appendChild(_zoomSlot);
+
   if (_dm) {
     var dmBadge = document.createElement('span');
     dmBadge.textContent = '\u2694 Vista Master \u2014 sola lettura';
@@ -2899,20 +2902,13 @@ window.renderDaggerheartSheet = function(scheda) {
   wrap.appendChild(nav);
 
   // ==================== SCROLL & ZOOM AREA ====================
+  var _vp = null;
+  scale = (window.state && window.state.schedaZoom) || 1;
   var scrollArea = document.createElement('div');
-  scrollArea.style.cssText = 'flex:1;overflow-y:auto;overflow-x:auto;display:flex;flex-direction:column;align-items:center;padding:24px 20px 40px;gap:24px;';
+  scrollArea.style.cssText = 'flex:1;min-height:0;overflow-y:auto;overflow-x:auto;padding:24px 20px 40px;';
 
   var pagesWrap = document.createElement('div');
-  pagesWrap.style.cssText = 'display:flex;flex-direction:column;gap:36px;transform-origin:top center;transition:transform 0.08s ease-out;';
-
-  scrollArea.addEventListener('wheel', function(e) {
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      var delta = e.deltaY > 0 ? -0.06 : 0.06;
-      scale = Math.max(0.35, Math.min(scale + delta, 3.0));
-      pagesWrap.style.transform = 'scale(' + scale + ')';
-    }
-  }, { passive: false });
+  pagesWrap.style.cssText = 'display:flex;flex-direction:column;gap:36px;';
 
   // ==================== RENDER TRACKER MARKERS ====================
   function renderTrackerVisual(el, fieldDef, active) {
@@ -3276,11 +3272,13 @@ window.renderDaggerheartSheet = function(scheda) {
       }
 
       el.oninput = function() {
+        if (_dm) return;
         scheda.daggerheart_data[fieldDef.name] = el.value;
         if (isTextFit) doAutoFit();
         save(false);
       };
       el.onchange = function() {
+        if (_dm) return;
         scheda.daggerheart_data[fieldDef.name] = el.value;
         save(true);
       };
@@ -3361,10 +3359,28 @@ window.renderDaggerheartSheet = function(scheda) {
       pContainer.appendChild(pDiv);
       pagesWrap.appendChild(pContainer);
     });
+    if (_vp) _vp.refresh();
   }
 
   renderPages();
   scrollArea.appendChild(pagesWrap);
+  if (window.setupSheetViewport) {
+    _vp = window.setupSheetViewport({
+      scrollArea: scrollArea,
+      pagesWrap: pagesWrap,
+      initialScale: scale,
+      minScale: 0.35,
+      maxScale: 3.0,
+      step: 0.1,
+      onScaleChange: function(z) {
+        scale = z;
+        if (window.state) window.state.schedaZoom = z;
+      }
+    });
+    if (window.buildSheetZoomControls && _zoomSlot) {
+      _zoomSlot.replaceWith(window.buildSheetZoomControls(_vp));
+    }
+  }
   wrap.appendChild(scrollArea);
 
   syncDashboard();
