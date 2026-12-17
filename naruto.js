@@ -24,8 +24,10 @@ window._narutoDefault = function(id) {
 };
 
 window.renderNarutoSheet = function(scheda) {
+  var _dm = !!(window.state && window.state.schedePGViewMode);
   console.log('[NARUTO LOAD] Dati recuperati:', JSON.parse(JSON.stringify(scheda)));
   function handleAvatarClick(currentAvatar, callback) {
+    if (_dm) return;
     var fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/*'; fi.style.display = 'none';
     document.body.appendChild(fi);
     fi.onchange = function(e) {
@@ -70,12 +72,12 @@ window.renderNarutoSheet = function(scheda) {
   }
 
   var wrap = document.createElement('div');
-  wrap.style.cssText = 'display:flex; flex-direction:column; width:100%; height:100vh; overflow:hidden; background:#222; font-family: "Georgia", serif; position:relative;';
+  wrap.style.cssText = 'display:flex; flex-direction:column; width:100%; height:100%; flex:1; min-height:0; overflow:hidden; background:#222; font-family: "Georgia", serif; position:relative;';
 
   var nav = document.createElement('div');
   nav.style.cssText = 'background:#1a1a1a; border-bottom:1px solid #333; padding:0.45rem 1rem; display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; position:sticky; top:0; z-index:200;';
   var bk = document.createElement('button');
-  bk.innerHTML = '&#8592; Torna ai personaggi';
+  bk.innerHTML = _dm ? '&#8592; Schede PG' : '&#8592; Torna ai personaggi';
   bk.style.cssText = 'background:#444; border:1px solid #666; color:#ccc; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:"Cinzel", serif;';
   bk.onclick = function() {
     if(window.state && window.state.schedePGViewMode) { window.state.schedePGViewMode=false; window.state.schedePGOpenChar=null; window.state.schedaAttivaId=null; window.state.scheda={}; window.state.companions={}; }
@@ -84,63 +86,65 @@ window.renderNarutoSheet = function(scheda) {
   };
   nav.appendChild(bk);
   var sp = document.createElement('span'); sp.style.flex = '1'; nav.appendChild(sp);
-  var lavToggle = document.createElement('button'); lavToggle.innerHTML = '📋 Lavagna Abilità'; lavToggle.style.cssText = 'background:#1a1a2e; border:1px solid #c9a55c; color:#c9a55c; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:\"Cinzel\", serif; margin-right:10px; font-weight:bold;';
-  lavToggle.onclick = function() {
-        if (window._toggleGlobalLavagna) window._toggleGlobalLavagna();
-        else { window.state.lavagnaOpen = !window.state.lavagnaOpen; if (window.renderMain) window.renderMain(); }
+  var _zoomSlot = document.createElement('span'); nav.appendChild(_zoomSlot);
+  if (_dm) {
+    var dmBadge = document.createElement('span');
+    dmBadge.textContent = '⚔ Vista Master — sola lettura';
+    dmBadge.style.cssText = 'font-family:"Cinzel",serif;font-size:10px;color:#c9a55c;background:rgba(201,165,92,0.12);border:1px solid rgba(201,165,92,0.35);border-radius:3px;padding:4px 10px;';
+    nav.appendChild(dmBadge);
+  } else {
+    var lavToggle = document.createElement('button'); lavToggle.innerHTML = '📋 Lavagna Abilità'; lavToggle.style.cssText = 'background:#1a1a2e; border:1px solid #c9a55c; color:#c9a55c; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:"Cinzel", serif; margin-right:10px; font-weight:bold;';
+    lavToggle.onclick = function() {
+      if (window._toggleGlobalLavagna) window._toggleGlobalLavagna();
+      else { window.state.lavagnaOpen = !window.state.lavagnaOpen; if (window.renderMain) window.renderMain(); }
     };
     nav.appendChild(lavToggle);
 
-  var btnDel = document.createElement('button');
-  btnDel.textContent = 'Elimina Scheda';
-  btnDel.style.cssText = 'background:#4a1010; border:1px solid #c04040; color:#f08080; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:"Cinzel", serif;';
-  btnDel.onclick = function() {
-    if (!confirm('Sei sicuro di voler ELIMINARE DEFINITIVAMENTE questa scheda?')) return;
-    if (window.state && window.state.schedaAttivaId) {
-      if(window.fbDeleteSchedaItem) { window.fbDeleteSchedaItem(window.state.schedaAttivaId); }
-      else if(window._db) { window._db.ref('schedePG/' + window.state.currentUser.username + '/chars/' + window.state.schedaAttivaId).remove(); }
-      let idx = window.state.schedeList.findIndex(s => s.id === window.state.schedaAttivaId);
-      if(idx>=0) window.state.schedeList.splice(idx,1);
-      window.state.schedaAttivaId = null; window.state.scheda = {};
-      if (window.renderMain) window.renderMain();
-    }
-  };
-  var btnSave = document.createElement('button'); btnSave.textContent = 'SALVA SCHEDA'; btnSave.style.cssText = 'background:#2d4a22; border:1px solid #4caf50; color:#fff; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:Cinzel, serif; margin-right:10px; font-weight:bold;';
-  btnSave.onclick = function() { save(); if(window.fbSaveScheda) window.fbSaveScheda(true); alert('Salvataggio forzato completato con successo!'); };
-  if (!window.state || !window.state.schedePGViewMode) nav.appendChild(btnSave);
-  if (!window.state || !window.state.schedePGViewMode) nav.appendChild(btnDel);
+    var btnDel = document.createElement('button');
+    btnDel.textContent = 'Elimina Scheda';
+    btnDel.style.cssText = 'background:#4a1010; border:1px solid #c04040; color:#f08080; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:"Cinzel", serif;';
+    btnDel.onclick = function() {
+      if (!confirm('Sei sicuro di voler ELIMINARE DEFINITIVAMENTE questa scheda?')) return;
+      if (window.state && window.state.schedaAttivaId) {
+        if(window.fbDeleteSchedaItem) { window.fbDeleteSchedaItem(window.state.schedaAttivaId); }
+        else if(window._db) { window._db.ref('schedePG/' + window.state.currentUser.username + '/chars/' + window.state.schedaAttivaId).remove(); }
+        let idx = window.state.schedeList.findIndex(s => s.id === window.state.schedaAttivaId);
+        if(idx>=0) window.state.schedeList.splice(idx,1);
+        window.state.schedaAttivaId = null; window.state.scheda = {};
+        if (window.renderMain) window.renderMain();
+      }
+    };
+    var btnSave = document.createElement('button'); btnSave.textContent = 'SALVA SCHEDA'; btnSave.style.cssText = 'background:#2d4a22; border:1px solid #4caf50; color:#fff; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:Cinzel, serif; margin-right:10px; font-weight:bold;';
+    btnSave.onclick = function() { save(); if(window.fbSaveScheda) window.fbSaveScheda(true); alert('Salvataggio forzato completato con successo!'); };
+    nav.appendChild(btnSave);
+    nav.appendChild(btnDel);
+  }
   wrap.appendChild(nav);
 
   var content = document.createElement('div');
-  content.style.cssText = 'flex:1; overflow-y:auto; padding:20px;';
-  window.state.schedaZoom = window.state.schedaZoom || 1;
-  content.style.zoom = window.state.schedaZoom;
-  content.addEventListener('wheel', function(e){
-    if(e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      window.state.schedaZoom = Math.max(0.4, Math.min(2.5, window.state.schedaZoom - (e.deltaY > 0 ? 0.1 : -0.1)));
-      content.style.zoom = window.state.schedaZoom;
-    }
-  }, {passive:false});
+  content.style.cssText = 'flex:1; min-height:0; overflow:auto; padding:20px;';
+  if (window.state) window.state.schedaZoom = window.state.schedaZoom || 1;
 
   var sheet = document.createElement('div');
-  sheet.style.cssText = 'max-width:900px; margin:0 auto; background:#FFF; border:2px solid #000; padding:20px; box-shadow:0 0 20px rgba(0,0,0,0.5); color:#000;';
+  sheet.style.cssText = 'width:880px; min-width:880px; box-sizing:border-box; background:#FFF; border:2px solid #000; padding:20px; box-shadow:0 0 20px rgba(0,0,0,0.5); color:#000;';
 
   function makeInput(obj, key, placeholder, width, styleExtra, isTextArea) {
     let el = document.createElement(isTextArea ? 'textarea' : 'input');
     if (!isTextArea) el.type = 'text';
     el.value = obj[key] || '';
+    el.readOnly = _dm;
     if (placeholder) el.placeholder = placeholder;
     el.style.cssText = 'border:none; border-bottom:1px solid #000; background:transparent; outline:none; font-family:inherit; padding:2px 4px; color:#000; ' + (styleExtra||'');
     if (width) el.style.width = width;
-    el.oninput = function() { obj[key] = el.value; save(); }; el.onchange = function() { obj[key] = el.value; save(); if(window._schedaSaveTimer) { clearTimeout(window._schedaSaveTimer); window.fbSaveScheda(true); } };
+    el.oninput = function() { if (_dm) return; obj[key] = el.value; save(); }; el.onchange = function() { if (_dm) return; obj[key] = el.value; save(); if(window._schedaSaveTimer) { clearTimeout(window._schedaSaveTimer); window.fbSaveScheda(true); } };
     return el;
   }
   function makeCheckbox(obj, key) {
     let chk = document.createElement('input'); chk.type = 'checkbox';
     chk.checked = !!obj[key];
-    chk.style.cssText = 'cursor:pointer; width:12px; height:12px; margin:0; appearance:auto;';
-    chk.onchange = function() { obj[key] = chk.checked; save(); };
+    chk.disabled = _dm;
+    chk.style.cssText = 'cursor:' + (_dm ? 'default' : 'pointer') + '; width:12px; height:12px; margin:0; appearance:auto;';
+    chk.onchange = function() { if (_dm) return; obj[key] = chk.checked; save(); };
     return chk;
   }
 
@@ -157,7 +161,7 @@ window.renderNarutoSheet = function(scheda) {
   function passBadge(lbl, k) { var b=document.createElement('div'); b.style.cssText='border:2px solid #000; border-radius:10px; display:flex; flex-direction:column; align-items:center; padding:2px; flex:1;'; var i=makeInput(scheda.passives, k, '', '100%', 'text-align:center; border:none; border-bottom:1px solid #000; font-size:14px; font-weight:bold;'); var l=document.createElement('div'); l.textContent=lbl; l.style.cssText='font-size:9px; text-align:center;'; b.appendChild(i); b.appendChild(l); return b; }
   passRow.appendChild(passBadge('Passive Perception', 'perception')); passRow.appendChild(passBadge('Passive Insight', 'insight'));
   hLeft.appendChild(passRow);
-  var wof = document.createElement('div'); wof.style.cssText = 'border:2px solid #000; border-radius:20px; text-align:center; padding:5px; font-weight:bold; font-size:14px; letter-spacing:1px; margin-top:5px; cursor:pointer; transition:color 0.2s;'; wof.textContent = 'Will of Fire'; wof.style.color = scheda.willOfFire ? '#d32f2f' : '#000'; wof.onclick = function() { scheda.willOfFire = !scheda.willOfFire; wof.style.color = scheda.willOfFire ? '#d32f2f' : '#000'; save(); if(window._schedaSaveTimer) { clearTimeout(window._schedaSaveTimer); window.fbSaveScheda(true); } }; hLeft.appendChild(wof);
+  var wof = document.createElement('div'); wof.style.cssText = 'border:2px solid #000; border-radius:20px; text-align:center; padding:5px; font-weight:bold; font-size:14px; letter-spacing:1px; margin-top:5px; cursor:' + (_dm ? 'default' : 'pointer') + '; transition:color 0.2s;'; wof.textContent = 'Will of Fire'; wof.style.color = scheda.willOfFire ? '#d32f2f' : '#000'; if (!_dm) wof.onclick = function() { scheda.willOfFire = !scheda.willOfFire; wof.style.color = scheda.willOfFire ? '#d32f2f' : '#000'; save(); if(window._schedaSaveTimer) { clearTimeout(window._schedaSaveTimer); window.fbSaveScheda(true); } }; hLeft.appendChild(wof);
   hRow.appendChild(hLeft);
   
   var hRight = document.createElement('div'); hRight.style.cssText = 'flex:1; border:2px solid #000; border-radius:10px; padding:10px; display:flex; flex-direction:column; justify-content:space-between; box-shadow: 1px 1px 0 rgba(0,0,0,0.1);';
@@ -223,7 +227,7 @@ window.renderNarutoSheet = function(scheda) {
   midCol.appendChild(pools);
 
   var dice = document.createElement('div'); dice.style.cssText = 'display:flex; gap:10px;';
-  function dBox(lbl, k) { var b=document.createElement('div'); b.style.cssText='border:2px solid #000; border-radius:10px; padding:10px; flex:1; text-align:center; box-shadow:1px 1px 0 rgba(0,0,0,0.1); background:#F9F9F9;'; var tt=document.createElement('div'); tt.style.cssText='font-size:9px; text-align:left; border-bottom:1px solid #000; padding-bottom:2px;'; tt.innerHTML='Total <input style="width:40px; border:none; background:transparent;">'; b.appendChild(tt); var i=makeInput(scheda.combat, k, '', '100%', 'text-align:center; font-size:18px; border:none; margin-top:5px; background:transparent;'); b.appendChild(i); var l=document.createElement('div'); l.textContent=lbl; l.style.cssText='font-size:11px; font-weight:bold; margin-top:5px; text-transform:uppercase;'; b.appendChild(l); return b; }
+  function dBox(lbl, k) { var b=document.createElement('div'); b.style.cssText='border:2px solid #000; border-radius:10px; padding:10px; flex:1; text-align:center; box-shadow:1px 1px 0 rgba(0,0,0,0.1); background:#F9F9F9;'; var tt=document.createElement('div'); tt.style.cssText='font-size:9px; text-align:left; border-bottom:1px solid #000; padding-bottom:2px;'; tt.innerHTML='Total <input ' + (_dm ? 'readonly ' : '') + 'style="width:40px; border:none; background:transparent;">'; b.appendChild(tt); var i=makeInput(scheda.combat, k, '', '100%', 'text-align:center; font-size:18px; border:none; margin-top:5px; background:transparent;'); b.appendChild(i); var l=document.createElement('div'); l.textContent=lbl; l.style.cssText='font-size:11px; font-weight:bold; margin-top:5px; text-transform:uppercase;'; b.appendChild(l); return b; }
   dice.appendChild(dBox('Hit Die', 'hitDice')); dice.appendChild(dBox('Chakra Die', 'chakraDice'));
   midCol.appendChild(dice);
 
@@ -343,7 +347,7 @@ window.renderNarutoSheet = function(scheda) {
   ];
   elements.forEach(function(el) {
     var eNode = document.createElement('div');
-    eNode.style.cssText = 'position:absolute; width:44px; height:44px; border:2px solid #000; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:bold; cursor:pointer; transition:background 0.2s; z-index:2; transform:translate(-50%, -50%);';
+    eNode.style.cssText = 'position:absolute; width:44px; height:44px; border:2px solid #000; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:bold; cursor:' + (_dm ? 'default' : 'pointer') + '; transition:background 0.2s; z-index:2; transform:translate(-50%, -50%);';
     eNode.style.top = el.cy + 'px';
     eNode.style.left = el.cx + 'px';
     eNode.textContent = el.kanji;
@@ -356,7 +360,7 @@ window.renderNarutoSheet = function(scheda) {
       else { eNode.style.background = '#FFF'; eNode.style.color = '#000'; }
     }
     updateColor();
-    eNode.onclick = function() { scheda.natureAffinity[el.key] = !scheda.natureAffinity[el.key]; updateColor(); save(); };
+    if (!_dm) eNode.onclick = function() { scheda.natureAffinity[el.key] = !scheda.natureAffinity[el.key]; updateColor(); save(); };
     circleCont.appendChild(eNode);
   });
   natBox.appendChild(circleCont);
@@ -388,7 +392,7 @@ window.renderNarutoSheet = function(scheda) {
     let b = document.createElement('div'); b.style.cssText = 'border:2px solid #000; border-radius:10px; padding:10px; min-height:500px; display:flex; flex-direction:column; box-shadow:1px 1px 0 rgba(0,0,0,0.1); background:#FAFAFA;';
     let hl = document.createElement('div'); hl.style.cssText = 'display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;';
     let span = document.createElement('div'); span.textContent = rankLabel; span.style.cssText='border:2px solid #000; padding:5px 20px; border-radius:20px; font-weight:bold; font-size:16px; background:#FFF;'; hl.appendChild(span);
-    let addBtn = document.createElement('button'); addBtn.textContent = '+'; addBtn.style.cssText = 'cursor:pointer; background:#EEE; border:1px solid #000; border-radius:3px; width:24px; height:24px; font-weight:bold; padding:0;'; hl.appendChild(addBtn);
+    let addBtn = document.createElement('button'); addBtn.textContent = '+'; addBtn.style.cssText = 'cursor:pointer; background:#EEE; border:1px solid #000; border-radius:3px; width:24px; height:24px; font-weight:bold; padding:0;' + (_dm ? 'display:none;' : ''); hl.appendChild(addBtn);
     b.appendChild(hl);
     let listCont = document.createElement('div'); listCont.style.cssText = 'display:flex; flex-direction:column; gap:4px; flex:1;';
     function drawList() {
@@ -396,12 +400,15 @@ window.renderNarutoSheet = function(scheda) {
       scheda.jutsu[rankKey].forEach((j, i) => {
         let r = document.createElement('div'); r.style.cssText = 'display:flex; gap:5px; align-items:center; border-bottom:1px solid #CCC; padding-bottom:2px;';
         let jI = makeInput(scheda.jutsu[rankKey], i, '', '100%', 'border:none; background:transparent; font-size:12px;'); jI.style.flex='1'; r.appendChild(jI);
-        let rem = document.createElement('button'); rem.innerHTML = '&times;'; rem.style.cssText='cursor:pointer; background:none; border:none; color:#C00; font-size:14px; font-weight:bold; padding:0 2px;'; rem.onclick = function(){ scheda.jutsu[rankKey].splice(i,1); save(); drawList(); };
-        r.appendChild(rem); listCont.appendChild(r);
+        if (!_dm) {
+          let rem = document.createElement('button'); rem.innerHTML = '&times;'; rem.style.cssText='cursor:pointer; background:none; border:none; color:#C00; font-size:14px; font-weight:bold; padding:0 2px;'; rem.onclick = function(){ scheda.jutsu[rankKey].splice(i,1); save(); drawList(); };
+          r.appendChild(rem);
+        }
+        listCont.appendChild(r);
       });
     }
     drawList();
-    addBtn.onclick = function() { scheda.jutsu[rankKey].push(''); save(); drawList(); };
+    if (!_dm) addBtn.onclick = function() { scheda.jutsu[rankKey].push(''); save(); drawList(); };
     b.appendChild(listCont); return b;
   }
   jutRanks.appendChild(renderJutsuRank('e', 'E-Rank'));
@@ -414,6 +421,21 @@ window.renderNarutoSheet = function(scheda) {
   sheet.appendChild(p3);
 
   content.appendChild(sheet);
+  if (window.setupSheetViewport) {
+    var _vpNar = window.setupSheetViewport({
+      scrollArea: content,
+      pagesWrap: sheet,
+      initialScale: (window.state && window.state.schedaZoom) || 1,
+      minScale: 0.4,
+      maxScale: 2.5,
+      step: 0.1,
+      fixedWidth: 880,
+      onScaleChange: function(z) { if (window.state) window.state.schedaZoom = z; }
+    });
+    if (window.buildSheetZoomControls && _zoomSlot) {
+      _zoomSlot.replaceWith(window.buildSheetZoomControls(_vpNar));
+    }
+  }
   wrap.appendChild(content);
 
   return wrap;

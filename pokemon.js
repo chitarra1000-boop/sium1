@@ -7,8 +7,10 @@ window._pokemonMonDefault = function() {
   return { id: 'p' + Date.now() + Math.floor(Math.random()*1000), avatar: '', numero: '', nome: '', abilita: '', hp: '', will: '', held: '', status: '', init: '', acc: '', dmg: '', eva: '', clash: '', def: '', sdef: '', rank: '', mosse: [ { nome: '', tipo: '', freq: '', note: '' }, { nome: '', tipo: '', freq: '', note: '' }, { nome: '', tipo: '', freq: '', note: '' }, { nome: '', tipo: '', freq: '', note: '' }, { nome: '', tipo: '', freq: '', note: '' }, { nome: '', tipo: '', freq: '', note: '' } ], attrs: { str: 0, dex: 0, vit: 0, spc: 0, ins: 0 }, size: '', weight: '', social: { tough: 0, cool: 0, beauty: 0, cute: 0, clever: 0 }, natura: '', conf: '', hap: 0, loy: 0, battles: '', victories: '', accessories: '', tipo: '', weakness: '' };
 };
 window.renderPokemonSheet = function(scheda) {
+  var _dm = !!(window.state && window.state.schedePGViewMode);
   console.log('[POKEMON LOAD] Dati recuperati:', JSON.parse(JSON.stringify(scheda)));
   function handleAvatarClick(currentAvatar, callback) {
+    if (_dm) return;
     var fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/*'; fi.style.display = 'none';
     document.body.appendChild(fi);
     fi.onchange = function(e) {
@@ -35,46 +37,45 @@ window.renderPokemonSheet = function(scheda) {
   scheda.party = scheda.party || []; scheda.attrs = scheda.attrs || {}; scheda.skills = scheda.skills || {}; scheda.social = scheda.social || {}; scheda.inventory = scheda.inventory || {}; scheda.badges = scheda.badges || ['', '', '', '', '', '', '', '']; scheda.pokedex = scheda.pokedex || {};
   var wrap = document.createElement('div'); wrap.style.cssText = 'display:flex; flex-direction:column; width:100%; height:100%; overflow:hidden; background:#F1EAD3; font-family:"Arial Rounded MT Bold", "Nunito", sans-serif; position:relative;';
   var nav = document.createElement('div'); nav.style.cssText = 'background:#1a1a1a; border-bottom:1px solid #333; padding:0.45rem 1rem; display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; position:sticky; top:0; z-index:200;';
-      var bk = document.createElement('button'); bk.innerHTML = '&#8592; Torna ai personaggi'; bk.style.cssText = 'background:#444; border:1px solid #666; color:#ccc; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:"Cinzel", serif;';
+  var bk = document.createElement('button'); bk.innerHTML = _dm ? '&#8592; Schede PG' : '&#8592; Torna ai personaggi'; bk.style.cssText = 'background:#444; border:1px solid #666; color:#ccc; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:"Cinzel", serif;';
   bk.onclick = function() { if(window.state && window.state.schedePGViewMode) { window.state.schedePGViewMode=false; window.state.schedePGOpenChar=null; window.state.schedaAttivaId=null; window.state.scheda={}; window.state.companions={}; } else { window.state.schedaAttivaId=null; window.state.scheda={}; } if (window.renderMain) window.renderMain(); };
   nav.appendChild(bk); var sp = document.createElement('span'); sp.style.flex = '1'; nav.appendChild(sp);
-  var lavToggle = document.createElement('button'); lavToggle.innerHTML = '📋 Lavagna Abilità'; lavToggle.style.cssText = 'background:#1a1a2e; border:1px solid #c9a55c; color:#c9a55c; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:\"Cinzel\", serif; margin-right:10px; font-weight:bold;';
-  lavToggle.onclick = function() {
-        if (window._toggleGlobalLavagna) window._toggleGlobalLavagna();
-        else { window.state.lavagnaOpen = !window.state.lavagnaOpen; if (window.renderMain) window.renderMain(); }
+  var _zoomSlot = document.createElement('span'); nav.appendChild(_zoomSlot);
+  if (_dm) {
+    var dmBadge = document.createElement('span');
+    dmBadge.textContent = '⚔ Vista Master — sola lettura';
+    dmBadge.style.cssText = 'font-family:"Cinzel",serif;font-size:10px;color:#c9a55c;background:rgba(201,165,92,0.12);border:1px solid rgba(201,165,92,0.35);border-radius:3px;padding:4px 10px;';
+    nav.appendChild(dmBadge);
+  } else {
+    var lavToggle = document.createElement('button'); lavToggle.innerHTML = '📋 Lavagna Abilità'; lavToggle.style.cssText = 'background:#1a1a2e; border:1px solid #c9a55c; color:#c9a55c; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:"Cinzel", serif; margin-right:10px; font-weight:bold;';
+    lavToggle.onclick = function() {
+      if (window._toggleGlobalLavagna) window._toggleGlobalLavagna();
+      else { window.state.lavagnaOpen = !window.state.lavagnaOpen; if (window.renderMain) window.renderMain(); }
     };
     nav.appendChild(lavToggle);
 
-  var btnDel = document.createElement('button'); btnDel.textContent = 'Elimina Scheda'; btnDel.style.cssText = 'background:#4a1010; border:1px solid #c04040; color:#f08080; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:"Cinzel", serif;';
-  btnDel.onclick = function() { if (!confirm('Sei sicuro di voler ELIMINARE DEFINITIVAMENTE questa scheda?')) return; if (window.state && window.state.schedaAttivaId) { if(window.fbDeleteSchedaItem) { window.fbDeleteSchedaItem(window.state.schedaAttivaId); } else if(window._db) { window._db.ref('schedePG/' + window.state.currentUser.username + '/chars/' + window.state.schedaAttivaId).remove(); } let idx = window.state.schedeList.findIndex(s => s.id === window.state.schedaAttivaId); if(idx>=0) window.state.schedeList.splice(idx,1); window.state.schedaAttivaId = null; window.state.scheda = {}; if (window.renderMain) window.renderMain(); } };
-  var btnSave = document.createElement('button'); btnSave.textContent = 'SALVA SCHEDA'; btnSave.style.cssText = 'background:#2d4a22; border:1px solid #4caf50; color:#fff; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:Cinzel, serif; margin-right:10px; font-weight:bold;';
-  btnSave.onclick = function() { save(); if(window.fbSaveScheda) window.fbSaveScheda(true); alert('Salvataggio forzato completato con successo!'); };
-  if (!window.state || !window.state.schedePGViewMode) nav.appendChild(btnSave);
-  if (!window.state || !window.state.schedePGViewMode) nav.appendChild(btnDel);
+    var btnDel = document.createElement('button'); btnDel.textContent = 'Elimina Scheda'; btnDel.style.cssText = 'background:#4a1010; border:1px solid #c04040; color:#f08080; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:"Cinzel", serif;';
+    btnDel.onclick = function() { if (!confirm('Sei sicuro di voler ELIMINARE DEFINITIVAMENTE questa scheda?')) return; if (window.state && window.state.schedaAttivaId) { if(window.fbDeleteSchedaItem) { window.fbDeleteSchedaItem(window.state.schedaAttivaId); } else if(window._db) { window._db.ref('schedePG/' + window.state.currentUser.username + '/chars/' + window.state.schedaAttivaId).remove(); } let idx = window.state.schedeList.findIndex(s => s.id === window.state.schedaAttivaId); if(idx>=0) window.state.schedeList.splice(idx,1); window.state.schedaAttivaId = null; window.state.scheda = {}; if (window.renderMain) window.renderMain(); } };
+    var btnSave = document.createElement('button'); btnSave.textContent = 'SALVA SCHEDA'; btnSave.style.cssText = 'background:#2d4a22; border:1px solid #4caf50; color:#fff; border-radius:3px; padding:0.3rem 0.75rem; font-size:11px; cursor:pointer; font-family:Cinzel, serif; margin-right:10px; font-weight:bold;';
+    btnSave.onclick = function() { save(); if(window.fbSaveScheda) window.fbSaveScheda(true); alert('Salvataggio forzato completato con successo!'); };
+    nav.appendChild(btnSave);
+    nav.appendChild(btnDel);
+  }
   wrap.appendChild(nav);
-  var contentArea = document.createElement('div'); contentArea.style.cssText = 'flex:1; overflow-y:auto; position:relative; padding:20px; color:#3B2C21;';
-  window.state.schedaZoom = window.state.schedaZoom || 1;
-  contentArea.style.zoom = window.state.schedaZoom;
-  contentArea.addEventListener('wheel', function(e){
-    if(e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      window.state.schedaZoom = Math.max(0.4, Math.min(2.5, window.state.schedaZoom - (e.deltaY > 0 ? 0.1 : -0.1)));
-      contentArea.style.zoom = window.state.schedaZoom;
-      if (typeof monOverlay !== 'undefined' && monOverlay) monOverlay.style.zoom = window.state.schedaZoom;
-    }
-  }, {passive:false});
+  var contentArea = document.createElement('div'); contentArea.style.cssText = 'flex:1; min-height:0; overflow:auto; position:relative; padding:20px; color:#3B2C21;';
+  if (window.state) window.state.schedaZoom = window.state.schedaZoom || 1;
 
-  var monOverlay = document.createElement('div'); monOverlay.style.cssText = 'position:absolute; inset:0; background:rgba(241,234,211,0.95); z-index:100; display:none; flex-direction:column; padding:20px; overflow-y:auto; backdrop-filter:blur(4px);';
+  var monOverlay = document.createElement('div'); monOverlay.className = 'scheda-scroll-area'; monOverlay.style.cssText = 'position:absolute; inset:0; background:rgba(241,234,211,0.96); z-index:100; display:none; flex-direction:column; padding:20px; overflow-y:auto; overflow-x:auto; backdrop-filter:blur(4px);';
   function save() { if (window.state && window.state.schedePGViewMode) return; scheda.nomePersonaggio = scheda.nome; scheda.classelivello = scheda.classeLivello; scheda.aspettoImg = scheda.avatar; if (window.fbSaveScheda) window.fbSaveScheda(); }
   function createBoxTitle(text) { var t = document.createElement('div'); t.style.cssText = 'font-weight:900; font-size:18px; color:#E75239; margin-bottom:10px; text-transform:uppercase; letter-spacing:0.05em;'; t.textContent = text; return t; }
   function createInput(label, obj, key, type, width, height) {
     var d = document.createElement('div'); d.style.cssText = 'display:flex; align-items:center; gap:5px; margin-bottom:5px;';
     if(label) { var l = document.createElement('label'); l.textContent = label; l.style.cssText = 'font-size:12px; font-weight:800; color:#3B2C21; text-transform:uppercase;'; d.appendChild(l); }
     var i = document.createElement(type === 'textarea' ? 'textarea' : 'input'); if (type !== 'textarea') i.type = type || 'text';
-    i.value = obj[key] || ''; i.style.cssText = 'background:#FFF; border:2px solid #3B2C21; border-radius:10px; color:#3B2C21; font-weight:bold; padding:4px 8px; outline:none; font-family:inherit; flex:1; width:100%; box-sizing:border-box;';
+    i.value = obj[key] || ''; i.readOnly = _dm; i.style.cssText = 'background:#FFF; border:2px solid #3B2C21; border-radius:10px; color:#3B2C21; font-weight:bold; padding:4px 8px; outline:none; font-family:inherit; flex:1; width:100%; box-sizing:border-box;';
     if (width) { d.style.width = width; i.style.flex = 'none'; i.style.width = '100%'; }
     if (height) { i.style.height = height; i.style.resize = 'none'; }
-    i.oninput = function() { obj[key] = i.value; save(); }; i.onchange = function() { obj[key] = i.value; save(); if(window._schedaSaveTimer) { clearTimeout(window._schedaSaveTimer); window.fbSaveScheda(true); } }; d.appendChild(i); return d;
+    i.oninput = function() { if (_dm) return; obj[key] = i.value; save(); }; i.onchange = function() { if (_dm) return; obj[key] = i.value; save(); if(window._schedaSaveTimer) { clearTimeout(window._schedaSaveTimer); window.fbSaveScheda(true); } }; d.appendChild(i); return d;
   }
   function createDots(label, obj, key, max, bgColor, textColor) {
     var w = document.createElement('div'); w.style.cssText = 'display:flex; flex-direction:column; align-items:center; background:' + (bgColor||'#009E96') + '; border-radius:15px; border:2px solid #3B2C21; padding:4px 10px; margin-bottom:6px;';
@@ -82,13 +83,13 @@ window.renderPokemonSheet = function(scheda) {
     var d = document.createElement('div'); d.style.cssText = 'display:flex; gap:3px; justify-content:center; flex-wrap:wrap;';
     var dots = [];
     for(let i=1; i<=max; i++) {
-      let dot = document.createElement('div'); dot.style.cssText = 'width:10px; height:10px; border-radius:50%; background:#FFF; border:1px solid rgba(0,0,0,0.2); cursor:pointer; box-shadow:inset 0 1px 3px rgba(0,0,0,0.3);'; dot.style.opacity = obj[key]>=i ? '1' : '0.3';
-      dot.onclick = function() { if (obj[key] === i) obj[key] = i-1; else obj[key] = i; dots.forEach((dd, idx) => { dd.style.opacity = (obj[key]>idx ? '1' : '0.3'); }); save(); };
+      let dot = document.createElement('div'); dot.style.cssText = 'width:10px; height:10px; border-radius:50%; background:#FFF; border:1px solid rgba(0,0,0,0.2); cursor:' + (_dm ? 'default' : 'pointer') + '; box-shadow:inset 0 1px 3px rgba(0,0,0,0.3);'; dot.style.opacity = obj[key]>=i ? '1' : '0.3';
+      if (!_dm) dot.onclick = function() { if (obj[key] === i) obj[key] = i-1; else obj[key] = i; dots.forEach((dd, idx) => { dd.style.opacity = (obj[key]>idx ? '1' : '0.3'); }); save(); };
       dots.push(dot); d.appendChild(dot);
     }
     w.appendChild(l); w.appendChild(d); return w;
   }
-  var tCard = document.createElement('div'); tCard.style.cssText = 'max-width:900px; margin:0 auto; padding-bottom:40px;';
+  var tCard = document.createElement('div'); tCard.style.cssText = 'width:880px; min-width:880px; box-sizing:border-box; padding-bottom:40px;';
   tCard.appendChild(createBoxTitle("Trainer's Card Window"));
   var sec1 = document.createElement('div'); sec1.style.cssText = 'background:#E4E4D9; border-radius:15px; border:3px solid #C4C4B9; overflow:hidden; display:flex; margin-bottom:30px; box-shadow:0 4px 10px rgba(0,0,0,0.1); flex-wrap:wrap;';
   var s1Left = document.createElement('div'); s1Left.style.cssText = 'padding:20px; display:flex; flex-direction:column; gap:10px; border-right:2px solid #C4C4B9; width:200px;';
@@ -102,7 +103,7 @@ window.renderPokemonSheet = function(scheda) {
   var s1Right = document.createElement('div'); s1Right.style.cssText = 'flex:1; display:flex; flex-direction:column; min-width:300px;';
   var s1Header = document.createElement('div'); s1Header.style.cssText = 'background:#E75239; color:#FFF; padding:10px 20px; font-weight:900; font-size:22px; letter-spacing:2px; display:flex; justify-content:space-between; align-items:center; border-bottom:3px solid #3B2C21;'; s1Header.innerHTML = '<div>POKÉMON LEAGUE</div>';
   var rRank = document.createElement('div'); rRank.style.cssText = 'display:flex; align-items:center; gap:5px; font-size:12px; letter-spacing:0;'; rRank.innerHTML = "Trainer's Card Rank:";
-  var rInp = document.createElement('input'); rInp.value = scheda.rank || ''; rInp.style.cssText = 'width:120px; height:24px; border-radius:4px; border:2px solid #3B2C21; text-align:center; font-weight:bold; outline:none; color:#3B2C21; background:#FFF;'; rInp.oninput = function() { scheda.rank = this.value; save(); }; rInp.onchange = function() { scheda.rank = this.value; save(); if(window._schedaSaveTimer) { clearTimeout(window._schedaSaveTimer); window.fbSaveScheda(true); } }; rRank.appendChild(rInp); s1Header.appendChild(rRank); s1Right.appendChild(s1Header);
+  var rInp = document.createElement('input'); rInp.value = scheda.rank || ''; rInp.readOnly = _dm; rInp.style.cssText = 'width:120px; height:24px; border-radius:4px; border:2px solid #3B2C21; text-align:center; font-weight:bold; outline:none; color:#3B2C21; background:#FFF;'; rInp.oninput = function() { if(_dm) return; scheda.rank = this.value; save(); }; rInp.onchange = function() { if(_dm) return; scheda.rank = this.value; save(); if(window._schedaSaveTimer) { clearTimeout(window._schedaSaveTimer); window.fbSaveScheda(true); } }; rRank.appendChild(rInp); s1Header.appendChild(rRank); s1Right.appendChild(s1Header);
   var s1Form = document.createElement('div'); s1Form.style.cssText = 'padding:15px 20px; display:grid; grid-template-columns:1fr 1fr; gap:10px;';
   s1Form.appendChild(createInput('NAME:', scheda, 'nome')); s1Form.appendChild(createInput('AGE:', scheda, 'eta')); s1Form.appendChild(createInput('PLAYER:', scheda, 'giocatore')); s1Form.appendChild(createInput('CONCEPT:', scheda, 'concept'));
   var botForm = document.createElement('div'); botForm.style.cssText = 'grid-column:1/-1; display:flex; gap:10px; flex-wrap:wrap;';
@@ -112,12 +113,12 @@ window.renderPokemonSheet = function(scheda) {
   function renderPartySlots() {
     partySec.innerHTML = '';
     for(let i=0; i<6; i++) {
-      let slot = document.createElement('div'); slot.style.cssText = 'background:#FFF; border:2px solid #3B2C21; border-radius:20px; height:36px; display:flex; align-items:center; padding:0 5px; cursor:pointer; position:relative; overflow:hidden;';
+      let slot = document.createElement('div'); slot.style.cssText = 'background:#FFF; border:2px solid #3B2C21; border-radius:20px; height:36px; display:flex; align-items:center; padding:0 5px; cursor:' + ((_dm && !scheda.party[i]) ? 'default' : 'pointer') + '; position:relative; overflow:hidden;';
       let ball = document.createElement('div'); ball.style.cssText = 'width:24px; height:24px; border-radius:50%; background:#E75239; border:2px solid #3B2C21; display:flex; align-items:center; justify-content:center; flex-shrink:0;'; ball.innerHTML = '<div style="width:8px;height:8px;background:#FFF;border-radius:50%;border:1px solid #3B2C21;"></div>'; slot.appendChild(ball);
       let pName = document.createElement('div'); pName.style.cssText = 'margin-left:8px; font-weight:bold; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
       if (scheda.party[i]) { pName.textContent = scheda.party[i].nome || ('Pokemon ' + (i+1)); slot.style.background = '#F9F9F9'; } else { pName.textContent = 'Empty Slot'; pName.style.color = '#CCC'; slot.style.borderStyle = 'dashed'; }
       slot.appendChild(pName);
-      slot.onclick = function() { if (!scheda.party[i]) { scheda.party[i] = window._pokemonMonDefault(); save(); renderPartySlots(); openMon(scheda.party[i], i); } else { openMon(scheda.party[i], i); } }; partySec.appendChild(slot);
+      slot.onclick = function() { if (!scheda.party[i]) { if (_dm) return; scheda.party[i] = window._pokemonMonDefault(); save(); renderPartySlots(); openMon(scheda.party[i], i); } else { openMon(scheda.party[i], i); } }; partySec.appendChild(slot);
     }
   }
   renderPartySlots(); s1Form.appendChild(partySec); s1Right.appendChild(s1Form); sec1.appendChild(s1Right); tCard.appendChild(sec1);
@@ -126,26 +127,26 @@ window.renderPokemonSheet = function(scheda) {
   var s2L = document.createElement('div'); s2L.style.cssText = 'display:flex; flex-direction:column; gap:10px; width:150px;';
   s2L.appendChild(createDots('STRENGTH', scheda.attrs, 'str', 5, '#009E96', '#FFF')); s2L.appendChild(createDots('DEXTERITY', scheda.attrs, 'dex', 5, '#009E96', '#FFF')); s2L.appendChild(createDots('VITALITY', scheda.attrs, 'vit', 5, '#009E96', '#FFF')); s2L.appendChild(createDots('INSIGHT', scheda.attrs, 'ins', 5, '#009E96', '#FFF'));
   var achBox = document.createElement('div'); achBox.style.cssText = 'background:#FFF; border:2px solid #3B2C21; border-radius:8px; padding:10px; margin-top:10px;'; achBox.innerHTML = '<div style="font-size:10px; font-weight:bold; margin-bottom:5px;">ACHIEVEMENTS</div>';
-  var achInp = document.createElement('textarea'); achInp.value = scheda.achievements || ''; achInp.style.cssText = 'width:100%; height:80px; border:none; outline:none; resize:none; font-family:inherit; font-size:12px;'; achInp.oninput = function() { scheda.achievements = this.value; save(); }; achBox.appendChild(achInp); s2L.appendChild(achBox); sec2.appendChild(s2L);
+  var achInp = document.createElement('textarea'); achInp.value = scheda.achievements || ''; achInp.readOnly = _dm; achInp.style.cssText = 'width:100%; height:80px; border:none; outline:none; resize:none; font-family:inherit; font-size:12px;'; achInp.oninput = function() { if(_dm) return; scheda.achievements = this.value; save(); }; achBox.appendChild(achInp); s2L.appendChild(achBox); sec2.appendChild(s2L);
   var s2M = document.createElement('div'); s2M.style.cssText = 'background:#CE4636; border-radius:15px; border:3px solid #3B2C21; padding:15px; display:flex; gap:15px; position:relative; color:#FFF;';
   function createSkCol(keys) {
     var c = document.createElement('div'); c.style.cssText = 'display:flex; flex-direction:column; gap:8px;';
     keys.forEach(k => {
       var w = document.createElement('div'); w.style.cssText = 'display:flex; flex-direction:column; align-items:center;'; var l = document.createElement('span'); l.textContent = k[0]; l.style.cssText = 'font-size:10px; font-weight:bold;'; var d = document.createElement('div'); d.style.cssText = 'display:flex; gap:2px;';
-      var dots = []; for(let i=1; i<=5; i++) { let dot = document.createElement('div'); dot.style.cssText = 'width:8px; height:8px; border-radius:50%; background:#FFF; cursor:pointer; border:1px solid #3B2C21;'; dot.style.opacity = scheda.skills[k[1]]>=i ? '1' : '0.3'; dot.onclick = function() { if (scheda.skills[k[1]] === i) scheda.skills[k[1]] = i-1; else scheda.skills[k[1]] = i; dots.forEach((dd, idx) => { dd.style.opacity = (scheda.skills[k[1]]>idx ? '1' : '0.3'); }); save(); }; dots.push(dot); d.appendChild(dot); }
+      var dots = []; for(let i=1; i<=5; i++) { let dot = document.createElement('div'); dot.style.cssText = 'width:8px; height:8px; border-radius:50%; background:#FFF; cursor:' + (_dm ? 'default' : 'pointer') + '; border:1px solid #3B2C21;'; dot.style.opacity = scheda.skills[k[1]]>=i ? '1' : '0.3'; if (!_dm) dot.onclick = function() { if (scheda.skills[k[1]] === i) scheda.skills[k[1]] = i-1; else scheda.skills[k[1]] = i; dots.forEach((dd, idx) => { dd.style.opacity = (scheda.skills[k[1]]>idx ? '1' : '0.3'); }); save(); }; dots.push(dot); d.appendChild(dot); }
       w.appendChild(l); w.appendChild(d); c.appendChild(w);
     }); return c;
   }
   s2M.appendChild(createSkCol([['BRAWL','brawl'],['THROW','throw'],['EVASION','evasion'],['WEAPONS','weapons'],['ALERT','alert'],['ATHLETIC','athletic'],['NATURE','nature'],['STEALTH','stealth']]));
   s2M.appendChild(createSkCol([['ALLURE','allure'],['ETIQUETTE','etiquette'],['INTIMIDATE','intimidate'],['PERFORM','perform'],['CRAFTS','crafts'],['LORE','lore'],['MEDICINE','medicine'],['SCIENCE','science']]));
   sec2.appendChild(s2M);
-  var storyBox = document.createElement('div'); storyBox.style.cssText = 'background:#FFF; border:2px solid #3B2C21; border-radius:8px; padding:10px; display:flex; flex-direction:column; min-width: 150px; align-self: stretch;'; storyBox.innerHTML = '<div style="font-size:10px; font-weight:bold; margin-bottom:5px; color:#3B2C21; text-transform:uppercase;">Storia del Personaggio</div>'; var storyInp = document.createElement('textarea'); storyInp.value = scheda.storiaPersonaggio || ''; storyInp.style.cssText = 'flex:1; width:100%; border:none; outline:none; resize:none; font-family:inherit; font-size:12px; background:transparent; line-height:1.4; color:#333;'; storyInp.oninput = function() { scheda.storiaPersonaggio = this.value; save(); }; storyBox.appendChild(storyInp); sec2.appendChild(storyBox);
+  var storyBox = document.createElement('div'); storyBox.style.cssText = 'background:#FFF; border:2px solid #3B2C21; border-radius:8px; padding:10px; display:flex; flex-direction:column; min-width: 150px; align-self: stretch;'; storyBox.innerHTML = '<div style="font-size:10px; font-weight:bold; margin-bottom:5px; color:#3B2C21; text-transform:uppercase;">Storia del Personaggio</div>'; var storyInp = document.createElement('textarea'); storyInp.value = scheda.storiaPersonaggio || ''; storyInp.readOnly = _dm; storyInp.style.cssText = 'flex:1; width:100%; border:none; outline:none; resize:none; font-family:inherit; font-size:12px; background:transparent; line-height:1.4; color:#333;'; storyInp.oninput = function() { if(_dm) return; scheda.storiaPersonaggio = this.value; save(); }; storyBox.appendChild(storyInp); sec2.appendChild(storyBox);
   var s2R = document.createElement('div'); s2R.style.cssText = 'display:flex; flex-direction:column; gap:10px; width:150px;';
   s2R.appendChild(createDots('TOUGH', scheda.social, 'tough', 5, '#F3DB70', '#3B2C21')); s2R.appendChild(createDots('COOL', scheda.social, 'cool', 5, '#F1AD87', '#3B2C21')); s2R.appendChild(createDots('BEAUTY', scheda.social, 'beauty', 5, '#A8C5CC', '#3B2C21')); s2R.appendChild(createDots('CLEVER', scheda.social, 'clever', 5, '#B6D787', '#3B2C21')); s2R.appendChild(createDots('CUTE', scheda.social, 'cute', 5, '#F0B2C7', '#3B2C21'));
   var pdBox = document.createElement('div'); pdBox.style.cssText = 'background:#E75239; border:2px solid #3B2C21; border-radius:8px; padding:10px; margin-top:10px; color:#FFF;'; pdBox.innerHTML = '<div style="font-size:10px; font-weight:bold; margin-bottom:5px; text-align:center;">POKÉMON CAUGHT/SEEN</div>';
   var pdi = document.createElement('div'); pdi.style.cssText = 'display:flex; gap:5px; align-items:center; justify-content:center;';
-  var pC = document.createElement('input'); pC.style.cssText = 'width:40px; border:none; border-radius:4px; text-align:center; padding:2px; font-weight:bold; color:#3B2C21;'; pC.value = scheda.pokedex.caught||''; pC.oninput=function(){scheda.pokedex.caught=this.value;save();};
-  var pS = document.createElement('input'); pS.style.cssText = 'width:40px; border:none; border-radius:4px; text-align:center; padding:2px; font-weight:bold; color:#3B2C21;'; pS.value = scheda.pokedex.seen||''; pS.oninput=function(){scheda.pokedex.seen=this.value;save();};
+  var pC = document.createElement('input'); pC.readOnly = _dm; pC.style.cssText = 'width:40px; border:none; border-radius:4px; text-align:center; padding:2px; font-weight:bold; color:#3B2C21;'; pC.value = scheda.pokedex.caught||''; pC.oninput=function(){if(_dm)return;scheda.pokedex.caught=this.value;save();};
+  var pS = document.createElement('input'); pS.readOnly = _dm; pS.style.cssText = 'width:40px; border:none; border-radius:4px; text-align:center; padding:2px; font-weight:bold; color:#3B2C21;'; pS.value = scheda.pokedex.seen||''; pS.oninput=function(){if(_dm)return;scheda.pokedex.seen=this.value;save();};
   pdi.appendChild(pC); pdi.appendChild(document.createTextNode('/')); pdi.appendChild(pS); pdBox.appendChild(pdi); s2R.appendChild(pdBox); sec2.appendChild(s2R); tCard.appendChild(sec2);
   tCard.appendChild(createBoxTitle("Backpack Window"));
   var sec3 = document.createElement('div'); sec3.style.cssText = 'background:#99958E; border:4px dotted #C4C4B9; border-radius:20px; padding:20px; display:flex; flex-direction:column; gap:20px; box-shadow:0 4px 10px rgba(0,0,0,0.1);';
@@ -158,17 +159,38 @@ window.renderPokemonSheet = function(scheda) {
     let bIm = document.createElement('img'); bIm.style.cssText = 'width:100%; height:100%; object-fit:contain; display:' + (scheda.badges[i] ? 'block' : 'none') + ';'; bIm.src = scheda.badges[i] || ''; b.appendChild(bIm);
     b.onclick = function() { handleAvatarClick(scheda.badges[i], function(url) { scheda.badges[i] = url; bIm.src = url; bIm.style.display = url ? 'block' : 'none'; save(); if(window._schedaSaveTimer) { clearTimeout(window._schedaSaveTimer); window.fbSaveScheda(true); } }); }; badges.appendChild(b);
   }
-  sec3.appendChild(badges); tCard.appendChild(sec3); contentArea.appendChild(tCard); wrap.appendChild(contentArea);
+  sec3.appendChild(badges); tCard.appendChild(sec3); contentArea.appendChild(tCard);
+  if (window.setupSheetViewport) {
+    var _vpPkm = window.setupSheetViewport({
+      scrollArea: contentArea,
+      pagesWrap: tCard,
+      initialScale: (window.state && window.state.schedaZoom) || 1,
+      minScale: 0.4,
+      maxScale: 2.5,
+      step: 0.1,
+      fixedWidth: 880,
+      onScaleChange: function(z) { if (window.state) window.state.schedaZoom = z; }
+    });
+    if (window.buildSheetZoomControls && _zoomSlot) {
+      _zoomSlot.replaceWith(window.buildSheetZoomControls(_vpPkm));
+    }
+  }
+  wrap.appendChild(contentArea);
   
   function openMon(mon, idx) {
     mon.mosse = mon.mosse || []; mon.attrs = mon.attrs || {}; mon.social = mon.social || {}; mon.skills = mon.skills || {};
     monOverlay.innerHTML = '';
     var topBar = document.createElement('div'); topBar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; max-width:900px; margin:0 auto 15px auto; width:100%;';
-    var delBtn = document.createElement('button'); delBtn.textContent = 'Elimina Pokemon'; delBtn.style.cssText = 'background:#E75239; color:#FFF; border:2px solid #3B2C21; padding:8px 16px; border-radius:20px; cursor:pointer; font-weight:bold; font-family:inherit;';
-    delBtn.onclick = function() { if (confirm('Eliminare ' + (mon.nome||'questo Pokemon') + '?')) { scheda.party.splice(idx, 1); save(); monOverlay.style.display = 'none'; renderPartySlots(); } };
+    if (!_dm) {
+      var delBtn = document.createElement('button'); delBtn.textContent = 'Elimina Pokemon'; delBtn.style.cssText = 'background:#E75239; color:#FFF; border:2px solid #3B2C21; padding:8px 16px; border-radius:20px; cursor:pointer; font-weight:bold; font-family:inherit;';
+      delBtn.onclick = function() { if (confirm('Eliminare ' + (mon.nome||'questo Pokemon') + '?')) { scheda.party.splice(idx, 1); save(); monOverlay.style.display = 'none'; renderPartySlots(); } };
+      topBar.appendChild(delBtn);
+    } else {
+      topBar.appendChild(document.createElement('span'));
+    }
     var clsBtn = document.createElement('button'); clsBtn.textContent = 'X Chiudi Scheda Pokemon'; clsBtn.style.cssText = 'background:#FFF; color:#3B2C21; border:2px solid #3B2C21; padding:8px 16px; border-radius:20px; cursor:pointer; font-weight:bold; font-family:inherit;';
     clsBtn.onclick = function() { monOverlay.style.display = 'none'; renderPartySlots(); };
-    topBar.appendChild(delBtn); topBar.appendChild(clsBtn); monOverlay.appendChild(topBar);
+    topBar.appendChild(clsBtn); monOverlay.appendChild(topBar);
     var sheet = document.createElement('div'); sheet.style.cssText = 'max-width:900px; margin:0 auto; padding-bottom:40px;';
     sheet.appendChild(createBoxTitle("Pokédex Window"));
     var s1 = document.createElement('div'); s1.style.cssText = 'background:#E75239; border-radius:15px; border:3px solid #3B2C21; padding:20px; display:flex; align-items:center; gap:30px; margin-bottom:20px; position:relative; box-shadow:inset 0 10px 0 rgba(0,0,0,0.1); border-bottom-width:10px; border-bottom-color:#C13E28; flex-wrap:wrap;';
@@ -195,7 +217,7 @@ window.renderPokemonSheet = function(scheda) {
     s3L.appendChild(createDots('STRENGTH', mon.attrs, 'str', 6, '#009E96', '#FFF')); s3L.appendChild(createDots('DEXTERITY', mon.attrs, 'dex', 6, '#009E96', '#FFF')); s3L.appendChild(createDots('VITALITY', mon.attrs, 'vit', 6, '#009E96', '#FFF')); s3L.appendChild(createDots('SPECIAL', mon.attrs, 'spc', 6, '#009E96', '#FFF')); s3L.appendChild(createDots('INSIGHT', mon.attrs, 'ins', 6, '#009E96', '#FFF'));
     var szWt = document.createElement('div'); szWt.style.cssText = 'display:flex; gap:10px; margin-top:10px;'; szWt.appendChild(createInput('SIZE:', mon, 'size')); szWt.appendChild(createInput('WEIGHT:', mon, 'weight')); s3L.appendChild(szWt); s3.appendChild(s3L);
     var s3R = document.createElement('div'); s3R.style.cssText = 'display:flex; gap:15px; color:#FFF; align-items:start;';
-    function createPkmSkCol(keys) { var c = document.createElement('div'); c.style.cssText = 'display:flex; flex-direction:column; gap:8px; flex:1;'; keys.forEach(k => { var w = document.createElement('div'); w.style.cssText = 'display:flex; flex-direction:column; align-items:center;'; var l = document.createElement('span'); l.textContent = k[0]; l.style.cssText = 'font-size:10px; font-weight:bold; text-transform:uppercase;'; var d = document.createElement('div'); d.style.cssText = 'display:flex; gap:2px;'; var dots = []; for(let i=1; i<=5; i++) { let dot = document.createElement('div'); dot.style.cssText = 'width:8px; height:8px; border-radius:50%; background:#FFF; cursor:pointer;'; dot.style.opacity = mon.skills[k[1]]>=i ? '1' : '0.4'; dot.onclick = function() { if (mon.skills[k[1]] === i) mon.skills[k[1]] = i-1; else mon.skills[k[1]] = i; dots.forEach((dd, idx) => { dd.style.opacity = (mon.skills[k[1]]>idx ? '1' : '0.4'); }); save(); }; dots.push(dot); d.appendChild(dot); } w.appendChild(l); w.appendChild(d); c.appendChild(w); }); return c; }
+    function createPkmSkCol(keys) { var c = document.createElement('div'); c.style.cssText = 'display:flex; flex-direction:column; gap:8px; flex:1;'; keys.forEach(k => { var w = document.createElement('div'); w.style.cssText = 'display:flex; flex-direction:column; align-items:center;'; var l = document.createElement('span'); l.textContent = k[0]; l.style.cssText = 'font-size:10px; font-weight:bold; text-transform:uppercase;'; var d = document.createElement('div'); d.style.cssText = 'display:flex; gap:2px;'; var dots = []; for(let i=1; i<=5; i++) { let dot = document.createElement('div'); dot.style.cssText = 'width:8px; height:8px; border-radius:50%; background:#FFF; cursor:' + (_dm ? 'default' : 'pointer') + ';'; dot.style.opacity = mon.skills[k[1]]>=i ? '1' : '0.4'; if (!_dm) dot.onclick = function() { if (mon.skills[k[1]] === i) mon.skills[k[1]] = i-1; else mon.skills[k[1]] = i; dots.forEach((dd, idx) => { dd.style.opacity = (mon.skills[k[1]]>idx ? '1' : '0.4'); }); save(); }; dots.push(dot); d.appendChild(dot); } w.appendChild(l); w.appendChild(d); c.appendChild(w); }); return c; }
     s3R.appendChild(createPkmSkCol([['Brawl','brawl'],['Channel','channel'],['Clash','clash'],['Evasion','evasion']])); s3R.appendChild(createPkmSkCol([['Alert','alert'],['Athletic','athletic'],['Nature','nature'],['Stealth','stealth']])); s3R.appendChild(createPkmSkCol([['Allure','allure'],['Etiquette','etiquette'],['Intimidate','intimidate'],['Perform','perform']])); s3.appendChild(s3R); sheet.appendChild(s3);
     sheet.appendChild(createBoxTitle("Socials & Info Window"));
     var s4 = document.createElement('div'); s4.style.cssText = 'background:#E75239; border-radius:15px; border:3px solid #3B2C21; padding:20px; display:grid; grid-template-columns:1fr 1fr; gap:20px;';

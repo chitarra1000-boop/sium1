@@ -5384,7 +5384,7 @@
   }
 
 </style>
-<link rel="stylesheet" href="restyle.css">
+<link rel="stylesheet" href="restyle.css?v=rv3-20261217">
 </head>
 <body>
 
@@ -6018,6 +6018,13 @@ function setupRealtimeListeners() {
     if (v && typeof v === 'object' && Object.keys(v).length > 0) {
       state.schedePGAll = v;
       try { localStorage.setItem('mercante_schedePG_backup', JSON.stringify(v)); } catch(e){}
+      if (state.schedePGViewMode && state.schedePGOpenChar) {
+        var _oc = state.schedePGOpenChar;
+        var _uNode = v[_oc.username];
+        if (_uNode && _uNode.chars && _uNode.chars[_oc.charId]) {
+          _oc.char = _uNode.chars[_oc.charId];
+        }
+      }
     } else {
       // Auto-recovery se schedePG viene svuotato accidentalmente
       _db.ref('state/backup_schedePG').once('value', function(bsnap) {
@@ -6028,12 +6035,15 @@ function setupRealtimeListeners() {
         if (bv && typeof bv === 'object' && Object.keys(bv).length > 0) {
           state.schedePGAll = bv;
           _db.ref('schedePG').set(bv);
-          if (state.section === 'schedepg') renderMain();
+          if (state.section === 'schedepg' && !state.schedePGViewMode) renderMain();
         }
       });
     }
-    if (state.section === 'schedepg') renderMain();
+    if (state.section === 'schedepg' && !state.schedePGViewMode) renderMain();
   });
+
+  // ---- LIBRERIA ----
+  if (typeof _ensureLibriListeners === 'function') _ensureLibriListeners();
 
   // ---- DELETED LISTS (admin) ----
   // NOTA: il listener bestiario è annidato qui dentro per garantire che bestiarioDeleted
@@ -6547,6 +6557,69 @@ function _schedaDefault() {
     sp9:{slots:'',spesi:'',lista:_spellList(7)}
   };
 }
+function _resolveSchedaTipo(raw) {
+  if (!raw || typeof raw !== 'object') return 'normale';
+  var t = String(raw.schedaTipo || raw.tipoScheda || raw.system || '').trim().toLowerCase();
+  var aliasMap = {
+    'normale': 'normale', '5e': 'normale', 'dnd': 'normale', 'dnd5e': 'normale', 'd&d': 'normale', 'd&d 5e': 'normale',
+    'onepiece': 'onepiece', 'one_piece': 'onepiece', 'one-piece': 'onepiece', 'one piece': 'onepiece', 'op': 'onepiece',
+    '7thsea': '7thsea', '7th_sea': '7thsea', '7th-sea': '7thsea', '7th sea': '7thsea', 'seventhsea': '7thsea',
+    'daggerheart': 'daggerheart', 'dagger_heart': 'daggerheart', 'dagger-heart': 'daggerheart', 'dagger heart': 'daggerheart', 'dh': 'daggerheart',
+    'brancalonia': 'brancalonia', 'branca': 'brancalonia',
+    'sw5e': 'sw5e', 'sw_5e': 'sw5e', 'sw-5e': 'sw5e', 'starwars': 'sw5e', 'star_wars': 'sw5e', 'star wars': 'sw5e',
+    'baker_street': 'baker_street', 'bakerstreet': 'baker_street', 'baker-street': 'baker_street', 'baker street': 'baker_street', 'baker': 'baker_street', 'sherlock': 'baker_street',
+    'pokemon': 'pokemon', 'pokémon': 'pokemon', 'pkm': 'pokemon',
+    'naruto': 'naruto', 'naruto5e': 'naruto', 'naruto_5e': 'naruto', 'naruto 5e': 'naruto'
+  };
+  var mapped = aliasMap[t] || '';
+  if (mapped && mapped !== 'normale') return mapped;
+
+  // Inferenza sicura dai campi specifici del sistema (anche se schedaTipo manca o era stato resettato a 'normale')
+  if (Object.prototype.hasOwnProperty.call(raw, 'daggerheart_data') && raw.daggerheart_data && typeof raw.daggerheart_data === 'object') return 'daggerheart';
+  if (Object.prototype.hasOwnProperty.call(raw, 'branca_data') && raw.branca_data && typeof raw.branca_data === 'object') return 'brancalonia';
+  if (Object.prototype.hasOwnProperty.call(raw, 'sw5e_data') && raw.sw5e_data && typeof raw.sw5e_data === 'object') return 'sw5e';
+  if (Object.prototype.hasOwnProperty.call(raw, 'baker_data') && raw.baker_data && typeof raw.baker_data === 'object') return 'baker_street';
+  if ((raw.jutsu && typeof raw.jutsu === 'object') || (raw.natureAffinity && typeof raw.natureAffinity === 'object') || (raw.jutsuBonuses && typeof raw.jutsuBonuses === 'object')) return 'naruto';
+  if (Array.isArray(raw.party) || (raw.pokedex && typeof raw.pokedex === 'object')) return 'pokemon';
+  if (raw.panache !== undefined || raw.risolutezza !== undefined || raw.vig_att !== undefined || raw.punti_eroe !== undefined || (raw.nazione !== undefined && raw.hubris !== undefined)) return '7thsea';
+  if (raw.bountyCur !== undefined || raw.hasDF !== undefined || raw.haki !== undefined || raw.logPose !== undefined || raw.nomeCiurma !== undefined) return 'onepiece';
+
+  return mapped || 'normale';
+}
+window._resolveSchedaTipo = _resolveSchedaTipo;
+
+function _schedaSystemLabel(tipo) {
+  var labels = {
+    'normale': 'D&D 5e',
+    'onepiece': 'One Piece 5e',
+    '7thsea': '7th Sea',
+    'daggerheart': 'Daggerheart',
+    'brancalonia': 'Brancalonia',
+    'sw5e': 'Star Wars 5e',
+    'baker_street': 'Baker Street',
+    'pokemon': 'Pokémon',
+    'naruto': 'Naruto 5e'
+  };
+  return labels[tipo] || 'D&D 5e';
+}
+window._schedaSystemLabel = _schedaSystemLabel;
+
+function _prepareSchedaForOpen(raw, charId) {
+  var cloned = {};
+  try { cloned = JSON.parse(JSON.stringify(raw || {})); } catch(e) { cloned = Object.assign({}, raw || {}); }
+  var tipo = _resolveSchedaTipo(cloned);
+  cloned.schedaTipo = tipo;
+  if (tipo === 'normale' || tipo === 'onepiece') {
+    var fixed = _schedaFix(cloned);
+    fixed.schedaTipo = tipo;
+    if (charId) fixed.id = charId;
+    return fixed;
+  }
+  if (charId) cloned.id = charId;
+  return cloned;
+}
+window._prepareSchedaForOpen = _prepareSchedaForOpen;
+
 function _schedaFix(raw) {
   if(!raw||typeof raw!=='object') return _schedaDefault();
   var out=Object.assign(_schedaDefault(),raw);
@@ -6573,15 +6646,18 @@ function _schedaUserKey() {
   return u;
 }
 function fbSaveScheda(immediate) {
+      if (state.schedePGViewMode) return;
       if(!_db||!state.currentUser||!state.schedaAttivaId || !state.scheda || Object.keys(state.scheda).length===0) return;
       clearTimeout(_schedaSaveTimer);
       var _sid=state.schedaAttivaId;
       var _ukey=_schedaUserKey();
       var snapshot = JSON.parse(JSON.stringify(state.scheda));
+        snapshot.schedaTipo = _resolveSchedaTipo(snapshot);
         delete snapshot.id;
         if (snapshot.schedaTipo === 'pokemon') console.log('[POKEMON SAVE] Payload inviato:', snapshot);
         if (snapshot.schedaTipo === 'naruto') console.log('[NARUTO SAVE] Payload inviato:', snapshot);
       var doSave = function() {
+        if (state.schedePGViewMode) return;
         _db.ref('schedePG/'+_ukey+'/chars/'+_sid).set(snapshot);
         _db.ref('state/backup_schedePG/'+_ukey+'/chars/'+_sid).set(snapshot);
         var _idx = state.schedeList.findIndex(function(s){return s.id===_sid;});
@@ -6598,30 +6674,34 @@ function fbLoadSchede(cb) {
     if(!raw){state.schedeList=[];state.companions={};state.schedaLoaded=true;if(cb)cb();return;}
     if(raw._v2){
       var chars=raw.chars||{};
-      state.schedeList=Object.keys(chars).map(function(k){return Object.assign(_schedaFix(chars[k]),{id:k});});
+      state.schedeList=Object.keys(chars).map(function(k){return _prepareSchedaForOpen(chars[k], k);});
       state.companions=raw.companions||{};
       state.schedaLoaded=true;if(cb)cb();
     } else {
       var newId='c'+Date.now();
-      var oldFix=_schedaFix(raw);
-      var upd={_v2:true};upd['chars/'+newId]=oldFix;
+      var oldFix=_prepareSchedaForOpen(raw, newId);
+      var toStore = JSON.parse(JSON.stringify(oldFix)); delete toStore.id;
+      var upd={_v2:true};upd['chars/'+newId]=toStore;
       _db.ref('schedePG/'+_ukey).update(upd,function(){
-        state.schedeList=[Object.assign({},oldFix,{id:newId})];
+        state.schedeList=[oldFix];
         state.companions={};state.schedaLoaded=true;if(cb)cb();
       });
     }
   });
 }
 function fbSaveCompanion(charId,comp) {
+  if (state.schedePGViewMode) return;
   if(!_db||!state.currentUser||!charId||!comp.id) return;
   var data=Object.assign({},comp);delete data.id;
   _db.ref('schedePG/'+_schedaUserKey()+'/companions/'+charId+'/'+comp.id).set(data);
 }
 function fbDeleteCompanion(charId,compId) {
+  if (state.schedePGViewMode) return;
   if(!_db||!state.currentUser) return;
   _db.ref('schedePG/'+_schedaUserKey()+'/companions/'+charId+'/'+compId).remove();
 }
 function fbDeleteSchedaItem(id) {
+  if (state.schedePGViewMode) return;
   if(!_db||!state.currentUser) return;
   _db.ref('schedePG/'+_schedaUserKey()+'/chars/'+id).remove();
 }
@@ -6835,13 +6915,18 @@ function _attachMappaListener() {
                   else md.innerHTML = '<div class="mappa-no-img"><div class="mappa-no-img-title">Nessuna mappa caricata da questo DM</div></div>';
                 } else if (!urlChanged) {
                   refreshMappaFlags();
+                  refreshMappaOverlays();
+                }
+                var opPg = document.querySelector('.mappa-overlay-panel.open');
+                if (opPg && !opPg.contains(document.activeElement)) {
+                  _renderOverlayPanel(opPg, opPg.dataset.lk || (state.mappaLayerVisible !== 'none' ? state.mappaLayerVisible : 'political'));
                 }
               }
             }
           } else if (typeof v.url === 'string') {
             state.mappaUrl = v.url;
             if (v.flags && typeof v.flags === 'object') state.mappaFlags = v.flags;
-            if (state.section === 'mappa') refreshMappaFlags();
+            if (state.section === 'mappa') { refreshMappaFlags(); refreshMappaOverlays(); }
           }
         }
         if (state.mappaActiveId) _attachWorldbuildingListener(state.mappaActiveId);
@@ -6881,17 +6966,25 @@ function _attachMappaListener() {
           state.mappaUrl = newUrl;
           state.mappaFlags = activeMap.flags || {};
           if (state.section === 'mappa') {
+            var md = document.getElementById('leaflet-map');
+            var ip = document.querySelector('.mappa-info-panel');
+            var dmc = document.querySelector('.mappa-dm-controls');
             if (urlChanged) {
-              var md = document.getElementById('leaflet-map');
-              var ip = document.querySelector('.mappa-info-panel');
               if (md) {
                 if (_leafletMap) { try { _leafletMap.remove(); } catch(e){} _leafletMap = null; }
-                if (state.mappaUrl) initLeafletMap(md, ip);
+                if (state.mappaUrl || _isLondonTileMap(state.mappaActiveId)) initLeafletMap(md, ip);
               }
               var sel = document.getElementById('mappa-selector');
               if (sel) { sel.value = state.mappaActiveId; _refreshMappaSelectorOptions(sel); }
+              if (dmc && md) _updateMappaMoveFlag(dmc, md);
             } else {
               refreshMappaFlags();
+              refreshMappaOverlays();
+              if (dmc && md && !dmc.querySelector('.mappa-btn-overlay')) _updateMappaMoveFlag(dmc, md);
+            }
+            var opDm = document.querySelector('.mappa-overlay-panel.open');
+            if (opDm && !opDm.contains(document.activeElement)) {
+              _renderOverlayPanel(opDm, opDm.dataset.lk || (state.mappaLayerVisible !== 'none' ? state.mappaLayerVisible : 'political'));
             }
           }
         }
@@ -6902,7 +6995,13 @@ function _attachMappaListener() {
         state.mappaUrl = v.url;
         if (v.flags && typeof v.flags === 'object') state.mappaFlags = v.flags;
         else if (!v.flags) state.mappaFlags = {};
-        if (state.section === 'mappa') refreshMappaFlags();
+        if (state.section === 'mappa') {
+          refreshMappaFlags();
+          refreshMappaOverlays();
+          var dmc2 = document.querySelector('.mappa-dm-controls');
+          var md2 = document.getElementById('leaflet-map');
+          if (dmc2 && md2) _updateMappaMoveFlag(dmc2, md2);
+        }
       }
     }
     if (state.section === 'mappa') {
@@ -9385,19 +9484,21 @@ function _render7thSeaSheet() {
 
   /* ========================= RENDER ========================= */
   var wrap=document.createElement('div');
-  wrap.style.cssText='min-height:100vh;display:flex;flex-direction:column;background:#2a2a3a;';
+  wrap.style.cssText='width:100%;height:100%;min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden;background:#2a2a3a;';
 
   /* NAV */
   var nav=document.createElement('div');
-  nav.style.cssText='background:#060e1c;border-bottom:2px solid #c9a55c;padding:0.45rem 1rem;display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;position:sticky;top:0;z-index:50;';
-  var bk=document.createElement('button');bk.textContent='← Indietro';
+  nav.style.cssText='background:#060e1c;border-bottom:2px solid #c9a55c;padding:0.45rem 1rem;display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;flex-shrink:0;z-index:50;';
+  var bk=document.createElement('button');bk.textContent=_dm?'← Schede PG':'← Indietro';
   bk.style.cssText='background:#0d2440;border:1px solid #c9a55c;color:#c9a55c;border-radius:3px;padding:0.3rem 0.7rem;cursor:pointer;font-size:12px;font-family:\'Cinzel\',serif;';
   bk.onclick=function(){if(_dm){state.schedePGViewMode=false;state.schedePGOpenChar=null;state.schedaAttivaId=null;state.scheda={};state.companions={};}else{state.schedaAttivaId=null;}renderMain();};
   nav.appendChild(bk);
   var nameInp=document.createElement('input');nameInp.type='text';
-  nameInp.value=s.nome||'';nameInp.placeholder='Nome personaggio';nameInp.readOnly=_dm;
-  nameInp.style.cssText='flex:1;min-width:0;background:transparent;border:none;border-bottom:1px solid #c9a55c;color:#f0e4cc;font-family:\'Cinzel\',serif;font-size:16px;font-weight:700;outline:none;padding:0.2rem 0.4rem;';
+  nameInp.value=s.nome||s.eroe||'';nameInp.placeholder='Nome personaggio';nameInp.readOnly=_dm;
+  nameInp.style.cssText='flex:1;min-width:120px;background:transparent;border:none;border-bottom:1px solid #c9a55c;color:#f0e4cc;font-family:\'Cinzel\',serif;font-size:16px;font-weight:700;outline:none;padding:0.2rem 0.4rem;';
   nameInp.oninput=function(){sv('nome',this.value);};nav.appendChild(nameInp);
+  var _zoomSlot7s = document.createElement('span');
+  nav.appendChild(_zoomSlot7s);
   if(!_dm){
     var delB=document.createElement('button');delB.textContent='🗑 Elimina';
     delB.style.cssText='background:#4a1010;border:1px solid #c04040;color:#f08080;border-radius:3px;padding:0.3rem 0.7rem;cursor:pointer;font-size:12px;font-family:\'Cinzel\',serif;';
@@ -9413,9 +9514,9 @@ function _render7thSeaSheet() {
 
   /* SHEET OUTER */
   var outer=document.createElement('div');
-  outer.style.cssText='flex:1;overflow-y:auto;padding:1rem;display:flex;justify-content:center;';
+  outer.style.cssText='flex:1;min-height:0;overflow:auto;padding:1.25rem;';
   var sheet=document.createElement('div');
-  sheet.style.cssText='width:100%;max-width:980px;position:relative;overflow:hidden;font-family:\'Cinzel\',serif;'
+  sheet.style.cssText='width:960px;min-width:960px;box-sizing:border-box;position:relative;overflow:hidden;font-family:\'Cinzel\',serif;'
     +'background:radial-gradient(ellipse at 20% 30%,#f5ead5 0%,#ecdcc0 40%,#e5d0aa 70%,#dcc8a0 100%);'
     +'border:3px solid #0d2440;box-shadow:0 8px 40px rgba(0,0,0,0.8),inset 0 0 60px rgba(0,0,0,0.05);';
 
@@ -9601,6 +9702,21 @@ function _render7thSeaSheet() {
   footer.appendChild(rFoot);
   sheet.appendChild(footer);
   outer.appendChild(sheet);
+  if (window.setupSheetViewport) {
+    var _vp7s = window.setupSheetViewport({
+      scrollArea: outer,
+      pagesWrap: sheet,
+      initialScale: state.schedaZoom || 1,
+      minScale: 0.4,
+      maxScale: 2.5,
+      step: 0.1,
+      fixedWidth: 960,
+      onScaleChange: function(z) { state.schedaZoom = z; }
+    });
+    if (window.buildSheetZoomControls && _zoomSlot7s) {
+      _zoomSlot7s.replaceWith(window.buildSheetZoomControls(_vp7s));
+    }
+  }
   wrap.appendChild(outer);
   return wrap;
 }
@@ -9617,7 +9733,7 @@ function _renderAltSheet(tipo) {
   var pageFields = fieldsMap[curPage] || [];
 
   var wrap = document.createElement('div');
-  wrap.style.cssText = 'min-height:100vh;display:flex;flex-direction:column;background:#5a5a5a;';
+  wrap.style.cssText = 'width:100%;height:100%;min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden;background:#5a5a5a;';
 
   /* ---- NAV BAR ---- */
   var nav = document.createElement('div');
@@ -9688,10 +9804,10 @@ function _renderAltSheet(tipo) {
 
   /* ---- IMMAGINE + CAMPI ---- */
   var sheetOuter = document.createElement('div');
-  sheetOuter.style.cssText = 'flex:1;overflow-y:auto;padding:1rem;display:flex;justify-content:center;';
+  sheetOuter.style.cssText = 'flex:1;min-height:0;overflow:auto;padding:1.25rem;';
 
   var sheetWrap = document.createElement('div');
-  sheetWrap.style.cssText = 'position:relative;width:100%;max-width:850px;';
+  sheetWrap.style.cssText = 'position:relative;width:850px;min-width:850px;';
 
   var img = document.createElement('img');
   img.src = def.pages[curPage];
@@ -9736,6 +9852,19 @@ function _renderAltSheet(tipo) {
 
   sheetWrap.appendChild(fieldsLayer);
   sheetOuter.appendChild(sheetWrap);
+  if (window.setupSheetViewport) {
+    var _vpAlt = window.setupSheetViewport({
+      scrollArea: sheetOuter,
+      pagesWrap: sheetWrap,
+      initialScale: state.schedaZoom || 1,
+      minScale: 0.4,
+      maxScale: 2.5,
+      step: 0.1,
+      fixedWidth: 850,
+      onScaleChange: function(z) { state.schedaZoom = z; }
+    });
+    if (window.buildSheetZoomControls) nav.appendChild(window.buildSheetZoomControls(_vpAlt));
+  }
   wrap.appendChild(sheetOuter);
   return wrap;
 }
@@ -9830,7 +9959,7 @@ function _renderTipoSelectorModal(onSelect) {
 
 var LIBRI_DEFAULT = [
   { id:'d_0', titolo:'Guida del DM',
-    url:'https://anyflip.com/fqnfa/nyqv/basic',
+    url:'https://online.anyflip.com/fqnfa/nyqv/mobile/index.html',
     copertina:'https://m.media-amazon.com/images/I/51id6jBCQOL.jpg' },
   { id:'d_1', titolo:'Manuale del Giocatore',
     url:'https://online.anyflip.com/piwcj/iafx/mobile/index.html',
@@ -9839,13 +9968,13 @@ var LIBRI_DEFAULT = [
     url:'https://online.anyflip.com/jzhjh/dako/mobile/index.html',
     copertina:'https://hobbybrothers.it/cdn/shop/files/s-l1600_1_d09978cc-8da4-49dc-bad4-a4c8c549a758.webp?v=1734975482&width=1445' },
   { id:'d_3', titolo:'Guida Omnicomprensiva di Xanathar',
-    url:'https://anyflip.com/cdguy/ktdn',
+    url:'https://online.anyflip.com/cdguy/ktdn/mobile/index.html',
     copertina:'https://www.secret-loot.com/wp-content/uploads/2023/04/dungeons-dragons-guida-omnicompr.jpg' },
   { id:'d_4', titolo:'Mostri del Multiverso',
     url:'https://online.anyflip.com/liohb/gpqn/mobile/index.html',
     copertina:'https://www.telodoioildungeon.it/wp-content/uploads/2024/06/manuale-mostri2024-inglese-793x1024.webp' },
   { id:'d_5', titolo:'7th Sea',
-    url:'https://anyflip.com/tcjtu/qmsn/basic',
+    url:'https://online.anyflip.com/gcqri/kjzh/mobile/index.html',
     copertina:'https://m.media-amazon.com/images/I/71vEQy7z3JL.jpg' },
   { id:'d_6', titolo:'Guida agli Incontri Sessuali',
     url:'https://www.scribd.com/document/627164140/Sexual-guide-to-5e-v1-1#page=19',
@@ -9855,28 +9984,199 @@ var LIBRI_DEFAULT = [
     copertina:'https://i.redd.it/cav5jcg4t9g61.jpg' }
 ];
 
-function _getAllBooks() {
-  var map = {};
-  LIBRI_DEFAULT.forEach(function(l) { map[l.id] = Object.assign({}, l); });
-  var custom = state.libriCustom || {};
-  Object.keys(custom).forEach(function(id) {
-    if (map[id]) {
-      Object.assign(map[id], custom[id]);
-    } else {
-      map[id] = Object.assign({ id: id }, custom[id]);
-    }
-  });
-  return Object.values(map);
+var _libriBooksListening = false;
+var _libriPrefListeningUser = null;
+var _libriPrefRef = null;
+
+function _ensureLibriListeners() {
+  if (!_db) return;
+  if (!_libriBooksListening) {
+    _libriBooksListening = true;
+    _db.ref('libri/books').on('value', function(snap) {
+      state.libriCustom = snap.val() || {};
+      if (state.section === 'libri') renderMain();
+    });
+  }
+  var u = (state.currentUser && state.currentUser.username) ? state.currentUser.username : null;
+  if (u && _libriPrefListeningUser !== u) {
+    if (_libriPrefRef) { try { _libriPrefRef.off(); } catch(e){} }
+    _libriPrefListeningUser = u;
+    _libriPrefRef = _db.ref('libri/preferiti/' + u);
+    _libriPrefRef.on('value', function(snap) {
+      state.libriPreferiti = snap.val() || {};
+      if (state.section === 'libri') renderMain();
+    });
+  } else if (!u && !state.libriPreferiti) {
+    state.libriPreferiti = {};
+  }
 }
+window._ensureLibriListeners = _ensureLibriListeners;
+
+function _resolveLibroUrls(rawUrl) {
+  var u = String(rawUrl || '').trim();
+  if (!u || u === '#') return { embedUrl: '', openUrl: '', sourceLabel: '' };
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+
+  // 1) AnyFlip: anyflip.com/<a>/<b>[/basic[/page]] -> online.anyflip.com/<a>/<b>/mobile/index.html
+  var mAf = u.match(/^https?:\/\/(?:www\.)?anyflip\.com\/([^\/?#]+)\/([^\/?#]+)(?:\/basic(?:\/(\d+)(?:-\d+)?)?)?(?:\/[^?#]*)?(?:[?#].*)?$/i);
+  if (mAf) {
+    var afA = mAf[1], afB = mAf[2], afPage = mAf[3];
+    if (afA.toLowerCase() === 'tcjtu' && afB.toLowerCase() === 'qmsn') { afA = 'gcqri'; afB = 'kjzh'; }
+    var afMobile = 'https://online.anyflip.com/' + afA + '/' + afB + '/mobile/index.html' + (afPage ? ('#p=' + afPage) : '');
+    return { embedUrl: afMobile, openUrl: afMobile, sourceLabel: 'AnyFlip' };
+  }
+  var mAfOnline = u.match(/^https?:\/\/online\.anyflip\.com\/([^\/?#]+)\/([^\/?#]+)(?:\/)?$/i);
+  if (mAfOnline) {
+    var afOn = 'https://online.anyflip.com/' + mAfOnline[1] + '/' + mAfOnline[2] + '/mobile/index.html';
+    return { embedUrl: afOn, openUrl: afOn, sourceLabel: 'AnyFlip' };
+  }
+  if (/online\.anyflip\.com/i.test(u)) {
+    return { embedUrl: u, openUrl: u, sourceLabel: 'AnyFlip' };
+  }
+
+  // 2) Scribd: scribd.com/document|doc|presentation/<ID>/... -> scribd.com/embeds/<ID>/content
+  var mSc = u.match(/^https?:\/\/(?:[a-z]{2}\.|www\.)?scribd\.com\/(?:document|doc|presentation|read)\/(\d+)(?:\/[^?#]*)?(?:\?[^#]*)?(?:#page=(\d+))?/i);
+  if (mSc) {
+    var scId = mSc[1];
+    var scPage = mSc[2] || '1';
+    var scEmbed = 'https://www.scribd.com/embeds/' + scId + '/content?start_page=' + scPage + '&view_mode=scroll&access_key=';
+    var scCleanEmbed = 'https://www.scribd.com/embeds/' + scId + '/content?start_page=' + scPage + '&view_mode=scroll';
+    return { embedUrl: scCleanEmbed, openUrl: scCleanEmbed, sourceLabel: 'Scribd' };
+  }
+  var mScEmb = u.match(/^https?:\/\/(?:[a-z]{2}\.|www\.)?scribd\.com\/embeds\/(\d+)\/content/i);
+  if (mScEmb) {
+    return { embedUrl: u, openUrl: u, sourceLabel: 'Scribd' };
+  }
+
+  // 3) Internet Archive: archive.org/details/<ID>... -> embedUrl archive.org/embed/<ID>
+  var mIa = u.match(/^https?:\/\/(?:www\.)?archive\.org\/details\/([^\/?#]+)/i);
+  if (mIa) {
+    return { embedUrl: 'https://archive.org/embed/' + mIa[1], openUrl: u, sourceLabel: 'Internet Archive' };
+  }
+
+  // 4) Google Drive: drive.google.com/file/d/<ID>/view -> /preview
+  var mGd = u.match(/^https?:\/\/drive\.google\.com\/file\/d\/([^\/?#]+)/i);
+  if (mGd) {
+    return {
+      embedUrl: 'https://drive.google.com/file/d/' + mGd[1] + '/preview',
+      openUrl: 'https://drive.google.com/file/d/' + mGd[1] + '/view',
+      sourceLabel: 'Google Drive'
+    };
+  }
+
+  return { embedUrl: u, openUrl: u, sourceLabel: 'Fonte esterna' };
+}
+window._resolveLibroUrls = _resolveLibroUrls;
+
+function _normalizeLibroUrl(rawUrl) {
+  var r = _resolveLibroUrls(rawUrl);
+  return r.openUrl || String(rawUrl || '').trim();
+}
+window._normalizeLibroUrl = _normalizeLibroUrl;
+
+function _openLibroReaderModal(libro) {
+  if (!libro) return;
+  var resolved = _resolveLibroUrls(libro.url);
+  if (!resolved.embedUrl && !resolved.openUrl) {
+    alert('Questo libro non ha ancora un link configurato.');
+    return;
+  }
+  var old = document.getElementById('libro-reader-modal');
+  if (old) old.remove();
+
+  var overlay = document.createElement('div');
+  overlay.id = 'libro-reader-modal';
+  overlay.className = 'libro-reader-modal';
+
+  var topbar = document.createElement('div');
+  topbar.className = 'libro-reader-topbar';
+
+  var leftInfo = document.createElement('div');
+  leftInfo.className = 'libro-reader-title-wrap';
+  var ico = document.createElement('span');
+  ico.textContent = '📖';
+  ico.style.fontSize = '18px';
+  var titleEl = document.createElement('span');
+  titleEl.className = 'libro-reader-title';
+  titleEl.textContent = libro.titolo || 'Manuale';
+  leftInfo.appendChild(ico);
+  leftInfo.appendChild(titleEl);
+
+  if (libro.edition) {
+    var edBadge = document.createElement('span');
+    edBadge.className = 'libro-reader-badge';
+    edBadge.textContent = libro.edition;
+    leftInfo.appendChild(edBadge);
+  }
+
+  var actions = document.createElement('div');
+  actions.className = 'libro-reader-actions';
+
+  var extLink = document.createElement('a');
+  extLink.className = 'libro-reader-ext-btn';
+  extLink.href = resolved.openUrl || resolved.embedUrl;
+  extLink.target = '_blank';
+  extLink.rel = 'noopener noreferrer';
+  extLink.textContent = '↗ Apri in nuova scheda';
+  actions.appendChild(extLink);
+
+  var closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'libro-reader-close-btn';
+  closeBtn.textContent = '✕ Chiudi';
+  var _closeModal = function() {
+    document.removeEventListener('keydown', _onKey);
+    overlay.remove();
+  };
+  var _onKey = function(ev) {
+    if (ev.key === 'Escape') _closeModal();
+  };
+  document.addEventListener('keydown', _onKey);
+  closeBtn.onclick = _closeModal;
+  actions.appendChild(closeBtn);
+
+  topbar.appendChild(leftInfo);
+  topbar.appendChild(actions);
+  overlay.appendChild(topbar);
+
+  var frameWrap = document.createElement('div');
+  frameWrap.className = 'libro-reader-frame-wrap';
+
+  var iframe = document.createElement('iframe');
+  iframe.className = 'libro-reader-iframe';
+  iframe.src = resolved.embedUrl || resolved.openUrl;
+  iframe.setAttribute('allowfullscreen', 'true');
+  iframe.setAttribute('allow', 'fullscreen');
+  iframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
+  frameWrap.appendChild(iframe);
+
+  overlay.appendChild(frameWrap);
+  document.body.appendChild(overlay);
+}
+window._openLibroReaderModal = _openLibroReaderModal;
 
 function _libroCard(libro) {
+  var resolved = _resolveLibroUrls(libro.url);
+  var hasValidUrl = !!(resolved.openUrl || resolved.embedUrl);
   var a = document.createElement('a');
   a.className = 'libro-card';
-  a.href = libro.url || '#';
-  if (a.href !== '#') {
+  a.href = hasValidUrl ? (resolved.openUrl || resolved.embedUrl) : '#';
+  if (hasValidUrl) {
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
   }
+  a.onclick = function(e) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) {
+      if (!hasValidUrl) e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    if (!hasValidUrl) {
+      alert('Questo libro non ha ancora un link configurato.');
+      return;
+    }
+    _openLibroReaderModal(libro);
+  };
   
   // DRAG & DROP per l'admin in vista predefinita
   if (isAdmin() && state.libriSort === 'default' && state.libriFilter === 'Tutte' && state.libriSearch === '') {
@@ -10029,7 +10329,22 @@ function _libroCard(libro) {
   return a;
 }
 
+function _getAllBooks() {
+  var map = {};
+  LIBRI_DEFAULT.forEach(function(l) { map[l.id] = Object.assign({}, l); });
+  var custom = state.libriCustom || {};
+  Object.keys(custom).forEach(function(id) {
+    if (map[id]) {
+      Object.assign(map[id], custom[id]);
+    } else {
+      map[id] = Object.assign({ id: id }, custom[id]);
+    }
+  });
+  return Object.values(map);
+}
+
 function renderLibri() {
+  _ensureLibriListeners();
   var wrap = document.createElement('div');
   wrap.style.cssText = 'display:flex;flex-direction:column;min-height:100vh;';
 
@@ -10125,10 +10440,11 @@ function renderLibri() {
       if (!t || !u) { inpTitolo.style.borderColor='#c84040'; inpUrl.style.borderColor='#c84040'; return; }
       
       var id = isEdit ? editBook.id : ('b_' + Date.now());
+      var normalizedUrl = /^https?:\/\/(?:www\.)?anyflip\.com\//i.test(u) ? _normalizeLibroUrl(u) : u;
       var libro = {
         id: id,
         titolo: t,
-        url: u,
+        url: normalizedUrl,
         copertina: c,
         edition: selEd.value,
         tags: inpTags.value.trim()
@@ -10281,13 +10597,210 @@ function renderLibri() {
   return wrap;
 }
 
+/* ========================= VIEWPORT UNIFICATO SCHEDE (SCROLL RAPIDO + SCROLLBAR ORIZZONTALE + ZOOM) ========================= */
+window.setupSheetViewport = function(opts) {
+  var scrollArea = opts.scrollArea;
+  var pagesWrap = opts.pagesWrap;
+  if (!scrollArea || !pagesWrap) return null;
+
+  var minScale = opts.minScale || 0.35;
+  var maxScale = opts.maxScale || 3.0;
+  var step = opts.step || 0.1;
+  var scale = Math.max(minScale, Math.min(maxScale, Number(opts.initialScale) || 1));
+  var listeners = [];
+  if (typeof opts.onScaleChange === 'function') listeners.push(opts.onScaleChange);
+
+  scrollArea.classList.add('scheda-scroll-area');
+  scrollArea.style.flex = '1 1 0%';
+  scrollArea.style.minHeight = '0';
+  scrollArea.style.width = '100%';
+  scrollArea.style.overflowX = 'auto';
+  scrollArea.style.overflowY = 'auto';
+  scrollArea.style.display = 'block';
+  scrollArea.style.boxSizing = 'border-box';
+  scrollArea.style.scrollBehavior = 'auto';
+
+  var zoomSizer = document.createElement('div');
+  zoomSizer.className = 'scheda-zoom-sizer';
+  zoomSizer.style.cssText = 'position:relative;margin:0 auto;box-sizing:content-box;';
+
+  if (pagesWrap.parentNode === scrollArea) {
+    scrollArea.replaceChild(zoomSizer, pagesWrap);
+  } else {
+    scrollArea.appendChild(zoomSizer);
+  }
+  zoomSizer.appendChild(pagesWrap);
+
+  pagesWrap.style.transformOrigin = 'top left';
+  pagesWrap.style.transition = 'none';
+  if (opts.fixedWidth) {
+    pagesWrap.style.width = opts.fixedWidth + 'px';
+    pagesWrap.style.minWidth = opts.fixedWidth + 'px';
+  } else {
+    pagesWrap.style.width = 'max-content';
+  }
+  pagesWrap.style.margin = '0';
+
+  function updateMetrics() {
+    var natW = opts.fixedWidth || pagesWrap.offsetWidth || pagesWrap.scrollWidth || 800;
+    var natH = pagesWrap.offsetHeight || pagesWrap.scrollHeight || 900;
+    pagesWrap.style.transform = 'scale(' + scale + ')';
+    zoomSizer.style.width = Math.ceil(natW * scale) + 'px';
+    zoomSizer.style.height = Math.ceil(natH * scale) + 'px';
+    zoomSizer.style.overflow = (scale < 0.999) ? 'hidden' : 'visible';
+  }
+
+  function setScale(nextScale, focalX, focalY) {
+    var clamped = Math.round(Math.max(minScale, Math.min(maxScale, nextScale)) * 100) / 100;
+    var prevScale = scale;
+    if (Math.abs(clamped - prevScale) < 0.001) {
+      updateMetrics();
+      return scale;
+    }
+    var rect = scrollArea.getBoundingClientRect();
+    var fx = (typeof focalX === 'number') ? focalX : (rect.width / 2);
+    var fy = (typeof focalY === 'number') ? focalY : (rect.height / 2);
+    var contentX = (scrollArea.scrollLeft + fx) / (prevScale || 1);
+    var contentY = (scrollArea.scrollTop + fy) / (prevScale || 1);
+
+    scale = clamped;
+    updateMetrics();
+
+    if (rect.width > 0 && rect.height > 0) {
+      scrollArea.scrollLeft = Math.max(0, contentX * scale - fx);
+      scrollArea.scrollTop = Math.max(0, contentY * scale - fy);
+    }
+    listeners.forEach(function(fn) { try { fn(scale); } catch(e){} });
+    return scale;
+  }
+
+  scrollArea.addEventListener('wheel', function(e) {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      var rect = scrollArea.getBoundingClientRect();
+      var zDelta = e.deltaY > 0 ? -step : step;
+      setScale(scale + zDelta, e.clientX - rect.left, e.clientY - rect.top);
+      return;
+    }
+
+    var tgt = e.target;
+    if (tgt && tgt.tagName === 'INPUT' && tgt.type === 'number' && document.activeElement === tgt) {
+      tgt.blur();
+    }
+
+    // Se l'utente ha cliccato/focalizzato una textarea con vero overflow verticale interno, lasciala scorrere finché non tocca il bordo
+    if (tgt && tgt.tagName === 'TEXTAREA' && document.activeElement === tgt) {
+      var canScrollTa = tgt.scrollHeight > tgt.clientHeight + 2;
+      if (canScrollTa) {
+        var atTop = tgt.scrollTop <= 0 && e.deltaY < 0;
+        var atBot = (tgt.scrollTop + tgt.clientHeight >= tgt.scrollHeight - 1) && e.deltaY > 0;
+        if (!atTop && !atBot) return;
+      }
+    }
+
+    var dx = e.deltaX || 0;
+    var dy = e.deltaY || 0;
+    if (e.deltaMode === 1) {
+      // DOM_DELTA_LINE (es. Firefox rotellina mouse)
+      dx *= 88;
+      dy *= 88;
+    } else if (e.deltaMode === 2) {
+      // DOM_DELTA_PAGE
+      var ph = scrollArea.clientHeight || 600;
+      dx *= ph * 0.9;
+      dy *= ph * 0.9;
+    } else {
+      // DOM_DELTA_PIXEL (Chrome/Edge mouse wheel o touchpad)
+      var isWheelNotch = (dx === 0 && Math.abs(dy) >= 40);
+      var mult = isWheelNotch ? 2.4 : 1.65;
+      dx *= mult;
+      dy *= mult;
+    }
+
+    if (e.shiftKey && dx === 0 && dy !== 0) {
+      dx = dy;
+      dy = 0;
+    }
+
+    if (dx !== 0 || dy !== 0) {
+      e.preventDefault();
+      scrollArea.scrollTop += dy;
+      scrollArea.scrollLeft += dx;
+    }
+  }, { passive: false });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    var ro = new ResizeObserver(function() { updateMetrics(); });
+    ro.observe(pagesWrap);
+  }
+  scrollArea.addEventListener('load', function() { updateMetrics(); }, true);
+  requestAnimationFrame(updateMetrics);
+  setTimeout(updateMetrics, 80);
+  setTimeout(updateMetrics, 300);
+
+  return {
+    getScale: function() { return scale; },
+    setScale: setScale,
+    refresh: function() {
+      updateMetrics();
+      requestAnimationFrame(updateMetrics);
+    },
+    onChange: function(fn) {
+      if (typeof fn === 'function') listeners.push(fn);
+    }
+  };
+};
+
+window.buildSheetZoomControls = function(vp) {
+  var box = document.createElement('div');
+  box.className = 'scheda-zoom-controls';
+  box.style.cssText = 'display:inline-flex;align-items:center;gap:4px;background:rgba(0,0,0,0.38);border:1px solid rgba(201,165,92,0.38);border-radius:5px;padding:2px 6px;flex-shrink:0;';
+  if (!vp) return box;
+
+  var btnOut = document.createElement('button');
+  btnOut.type = 'button';
+  btnOut.textContent = '−';
+  btnOut.title = 'Riduci zoom';
+  btnOut.style.cssText = 'background:#2b2e37;border:1px solid #555;color:#eee;border-radius:3px;width:22px;height:22px;font-size:14px;font-weight:bold;cursor:pointer;line-height:1;display:inline-flex;align-items:center;justify-content:center;padding:0;';
+
+  var lbl = document.createElement('button');
+  lbl.type = 'button';
+  lbl.title = 'Ripristina zoom 100% (oppure usa Ctrl + Rotellina)';
+  lbl.style.cssText = 'background:transparent;border:none;color:#f0d490;font-family:\'Cinzel\',serif;font-size:11px;font-weight:700;min-width:44px;text-align:center;cursor:pointer;padding:0 3px;';
+  lbl.textContent = Math.round(vp.getScale() * 100) + '%';
+
+  var btnIn = document.createElement('button');
+  btnIn.type = 'button';
+  btnIn.textContent = '+';
+  btnIn.title = 'Aumenta zoom';
+  btnIn.style.cssText = 'background:#2b2e37;border:1px solid #555;color:#eee;border-radius:3px;width:22px;height:22px;font-size:14px;font-weight:bold;cursor:pointer;line-height:1;display:inline-flex;align-items:center;justify-content:center;padding:0;';
+
+  btnOut.onclick = function() { vp.setScale(vp.getScale() - 0.15); };
+  btnIn.onclick = function() { vp.setScale(vp.getScale() + 0.15); };
+  lbl.onclick = function() { vp.setScale(1); };
+
+  vp.onChange(function(z) {
+    lbl.textContent = Math.round(z * 100) + '%';
+  });
+
+  box.appendChild(btnOut);
+  box.appendChild(lbl);
+  box.appendChild(btnIn);
+  return box;
+};
+
 /* ========================= SCHEDA + LAVAGNA WRAPPER ========================= */
 function _buildSchedaWithLavagna(){
   var wrap=document.createElement('div');
-  wrap.style.cssText='display:flex;height:100%;overflow:hidden;position:relative;';
+  wrap.className='scheda-lavagna-shell';
+  wrap.style.cssText='display:flex;width:100%;height:calc(100vh - 56px);overflow:hidden;position:relative;';
 
   var schedaPane=document.createElement('div');
-  schedaPane.style.cssText='flex:1;overflow-y:auto;min-width:0;position:relative;';
+  schedaPane.className='scheda-main-pane';
+  var _isSheetOpen = (state.schedaAttivaId !== null) || !!state.schedePGViewMode;
+  schedaPane.style.cssText='flex:1;display:flex;flex-direction:column;height:100%;min-width:0;min-height:0;'
+    + (_isSheetOpen ? 'overflow:hidden;' : 'overflow-y:auto;overflow-x:hidden;')
+    + 'position:relative;';
   schedaPane.appendChild(renderScheda());
 
   // Toggle button (floating top-right of scheda pane)
@@ -10742,13 +11255,14 @@ function renderLavagna(){
     window._lavagnaPasteListener = null;
   }
 
+  var _dmLav = !!state.schedePGViewMode;
   var tb=document.createElement('div');
   tb.style.cssText='display:flex;align-items:center;gap:8px;padding:8px 14px;background:#060e1c;border-bottom:1px solid rgba(201,165,92,0.3);flex-shrink:0;flex-wrap:wrap;';
   var ttl=document.createElement('span');ttl.style.cssText='color:#c9a55c;font-family:Cinzel,serif;font-size:14px;font-weight:700;';ttl.textContent='📷 Lavagna Abilità';tb.appendChild(ttl);
-  var hint=document.createElement('span');hint.style.cssText='color:rgba(240,228,204,0.5);font-size:11px;';hint.textContent='— Ctrl+V per incollare screenshot, o carica file';tb.appendChild(hint);
-  var ulBtn=document.createElement('button');ulBtn.textContent='⬆ Carica';ulBtn.style.cssText='margin-left:auto;background:#0d2440;border:1px solid rgba(201,165,92,0.45);color:#f0e4cc;border-radius:3px;padding:0.22rem 0.7rem;cursor:pointer;font-size:12px;';tb.appendChild(ulBtn);
+  var hint=document.createElement('span');hint.style.cssText='color:rgba(240,228,204,0.5);font-size:11px;';hint.textContent=_dmLav?'— Sola lettura':'— Ctrl+V per incollare screenshot, o carica file';tb.appendChild(hint);
+  var ulBtn=document.createElement('button');ulBtn.textContent='⬆ Carica';ulBtn.style.cssText='margin-left:auto;background:#0d2440;border:1px solid rgba(201,165,92,0.45);color:#f0e4cc;border-radius:3px;padding:0.22rem 0.7rem;cursor:pointer;font-size:12px;' + (_dmLav ? 'display:none;' : '');tb.appendChild(ulBtn);
   var ulInp=document.createElement('input');ulInp.type='file';ulInp.accept='image/*';ulInp.multiple=true;ulInp.style.display='none';tb.appendChild(ulInp);
-  ulBtn.onclick=function(){ulInp.click();};
+  ulBtn.onclick=function(){if(!_dmLav)ulInp.click();};
   wrap.appendChild(tb);
   
   var grid=document.createElement('div');
@@ -10824,8 +11338,9 @@ function renderLavagna(){
         ov.appendChild(big); ov.appendChild(cb); document.body.appendChild(ov);
     };
     
-    var del=document.createElement('button');del.textContent='✕';del.style.cssText='position:absolute;top:5px;right:5px;background:rgba(160,25,25,0.88);border:none;color:#fff;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;line-height:1;';
+    var del=document.createElement('button');del.textContent='✕';del.style.cssText='position:absolute;top:5px;right:5px;background:rgba(160,25,25,0.88);border:none;color:#fff;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:12px;display:'+(_dmLav?'none':'flex')+';align-items:center;justify-content:center;line-height:1;';
     del.onclick=function(e){
+        if (_dmLav) return;
         e.stopPropagation();
         if(confirm('Eliminare?')){
             card.remove();
@@ -10841,10 +11356,10 @@ function renderLavagna(){
 
   _imgs.forEach(function(i){ renderCard(i); });
 
-  function processFile(file){var r=new FileReader();r.onload=function(ev){var i=new Image();i.onload=function(){var mxW=2500,sc=Math.min(1,mxW/i.width);var cv=document.createElement('canvas');cv.width=Math.round(i.width*sc);cv.height=Math.round(i.height*sc);cv.getContext('2d').drawImage(i,0,0,cv.width,cv.height);addImg(cv.toDataURL('image/jpeg', 0.95));};i.src=ev.target.result;};r.readAsDataURL(file);}
-  ulInp.addEventListener('change',function(e){Array.from(e.target.files).forEach(processFile);e.target.value='';});
+  function processFile(file){if(_dmLav)return;var r=new FileReader();r.onload=function(ev){var i=new Image();i.onload=function(){var mxW=2500,sc=Math.min(1,mxW/i.width);var cv=document.createElement('canvas');cv.width=Math.round(i.width*sc);cv.height=Math.round(i.height*sc);cv.getContext('2d').drawImage(i,0,0,cv.width,cv.height);addImg(cv.toDataURL('image/jpeg', 0.95));};i.src=ev.target.result;};r.readAsDataURL(file);}
+  ulInp.addEventListener('change',function(e){if(_dmLav)return;Array.from(e.target.files).forEach(processFile);e.target.value='';});
 
-  function onPaste(e){if(!state.lavagnaOpen || (state.section!=='scheda' && state.section!=='schedepg'))return;var items=e.clipboardData&&e.clipboardData.items;if(!items)return;for(var i=0;i<items.length;i++){if(items[i].type.indexOf('image')!==-1){processFile(items[i].getAsFile());break;}}}
+  function onPaste(e){if(_dmLav || !state.lavagnaOpen || (state.section!=='scheda' && state.section!=='schedepg'))return;var items=e.clipboardData&&e.clipboardData.items;if(!items)return;for(var i=0;i<items.length;i++){if(items[i].type.indexOf('image')!==-1){processFile(items[i].getAsFile());break;}}}
   
   window._lavagnaPasteListener = onPaste;
   document.addEventListener('paste',onPaste);
@@ -10932,6 +11447,11 @@ function renderSidebar() {
     schedePGItem.className = 'nav-item' + (state.section === 'schedepg' ? ' active' : '');
     schedePGItem.innerHTML = schedePGIcon + '<span>Schede PG</span>';
     schedePGItem.onclick = function() {
+      state.schedePGViewMode = false;
+      state.schedePGOpenChar = null;
+      state.schedaAttivaId = null;
+      state.scheda = {};
+      state.companions = {};
       state.section = 'schedepg';
       state.sidebarOpen = false;
       renderMain();
@@ -18334,18 +18854,41 @@ function renderScheda() {
   if(!state.schedePGViewMode && state.companionShowForm&&state.companionEditingCharId===state.schedaAttivaId) return _renderCompanionForm(state.schedaAttivaId);
   if(state.schedaAttivaId===null) return _renderSchedaList();
 
-  /* Routing per schede alternative */
-  var _sTipo = state.scheda.schedaTipo || 'normale';
-  if (_sTipo === 'pokemon' && window.renderPokemonSheet) return window.renderPokemonSheet(state.scheda);
-    if (_sTipo === 'naruto' && window.renderNarutoSheet) return window.renderNarutoSheet(state.scheda);
-    if (_sTipo === 'brancalonia' && window.renderBrancaloniaSheet) return window.renderBrancaloniaSheet(state.scheda);
-    if (_sTipo === 'sw5e' && window.renderSW5eSheet) return window.renderSW5eSheet(state.scheda);
-    if (_sTipo === 'baker_street' && window.renderBakerStreetSheet) return window.renderBakerStreetSheet(state.scheda);
-    if (_sTipo === 'daggerheart' && window.renderDaggerheartSheet) return window.renderDaggerheartSheet(state.scheda);
-  if (_sTipo !== 'normale' && SHEET_DEFS[_sTipo]) return _renderAltSheet(_sTipo);
+  /* Routing per schede alternative (tutti i 9 sistemi, senza fallback errati su D&D 5e) */
+  var _sTipo = _resolveSchedaTipo(state.scheda);
+  state.scheda.schedaTipo = _sTipo;
+  var _extRoutes = {
+    'pokemon':      { fn: 'renderPokemonSheet',      src: 'pokemon.js' },
+    'naruto':       { fn: 'renderNarutoSheet',       src: 'naruto.js' },
+    'brancalonia':  { fn: 'renderBrancaloniaSheet',  src: 'brancalonia.js' },
+    'sw5e':         { fn: 'renderSW5eSheet',         src: 'sw5e.js' },
+    'baker_street': { fn: 'renderBakerStreetSheet',  src: 'baker_street.js' },
+    'daggerheart':  { fn: 'renderDaggerheartSheet',  src: 'daggerheart.js' }
+  };
+  if (_extRoutes[_sTipo]) {
+    var _rt = _extRoutes[_sTipo];
+    if (typeof window[_rt.fn] === 'function') {
+      return window[_rt.fn](state.scheda);
+    }
+    var _modWait = document.createElement('div');
+    _modWait.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;min-height:60vh;background:#1e2026;padding:2rem;';
+    _modWait.innerHTML = '<div style="background:#262932;border:1px solid #c9a55c;padding:2rem 2.5rem;border-radius:8px;text-align:center;color:#f0e4cc;font-family:\'Cinzel\',serif;"><div style="font-size:32px;margin-bottom:0.6rem;">📜</div><div style="font-size:15px;font-weight:700;">Caricamento scheda ' + _schedaSystemLabel(_sTipo) + '…</div></div>';
+    if (!document.querySelector('script[data-dyn-sheet="' + _sTipo + '"]')) {
+      var _sc = document.createElement('script');
+      _sc.src = _rt.src + '?v=rv3-20261217-' + Date.now();
+      _sc.setAttribute('data-dyn-sheet', _sTipo);
+      _sc.onload = function() { renderMain(); };
+      _sc.onerror = function() {
+        _modWait.innerHTML = '<div style="background:#2a1515;border:1px solid #c04040;padding:2rem;border-radius:8px;text-align:center;color:#f8d7da;font-family:\'Cinzel\',serif;">Impossibile caricare il modulo <b>' + _schedaSystemLabel(_sTipo) + '</b> (' + _rt.src + ').</div>';
+      };
+      document.head.appendChild(_sc);
+    }
+    return _modWait;
+  }
+  if (_sTipo !== 'normale' && _sTipo !== 'onepiece' && SHEET_DEFS[_sTipo]) return _renderAltSheet(_sTipo);
 
   var wrap=document.createElement('div');
-  wrap.style.cssText='display:flex;flex-direction:column;background:#5a5a5a;';
+  wrap.style.cssText='display:flex;flex-direction:column;width:100%;height:100%;min-height:0;flex:1;overflow:hidden;background:#5a5a5a;';
   /* nav bar */
   var _nb=document.createElement('div'); _nb.style.cssText='background:#1a1a1a;border-bottom:1px solid #333;padding:0.45rem 1rem;display:flex;align-items:center;gap:0.5rem;flex-shrink:0;';
   var _bk=document.createElement('button');
@@ -18460,24 +19003,17 @@ function renderScheda() {
   wrap.appendChild(zBar);
 
   var pgWrap;
-  function applyZoom(){
-    var z=Math.max(0.4,Math.min(2.5,state.schedaZoom||1));
-    state.schedaZoom=z; zLbl.textContent=Math.round(z*100)+'%';
-    if(pgWrap){pgWrap.style.transform='scale('+z+')';pgWrap.style.transformOrigin='top center'; scrollArea.style.height=(pgWrap.scrollHeight*z+80)+'px';}
-  }
-  zOut.onclick=function(){state.schedaZoom=Math.max(0.4,(state.schedaZoom||1)-0.1);applyZoom();};
-  zIn.onclick=function(){state.schedaZoom=Math.min(2.5,(state.schedaZoom||1)+0.1);applyZoom();};
-  zReset.onclick=function(){state.schedaZoom=1;applyZoom();};
+  var _vp5e = null;
+  zOut.onclick=function(){ if (_vp5e) _vp5e.setScale(_vp5e.getScale() - 0.15); };
+  zIn.onclick=function(){ if (_vp5e) _vp5e.setScale(_vp5e.getScale() + 0.15); };
+  zReset.onclick=function(){ if (_vp5e) _vp5e.setScale(1); };
 
   /* ---- SCROLL AREA ---- */
   var scrollArea=document.createElement('div');
-  scrollArea.style.cssText='overflow:auto;padding:1.5rem;display:flex;justify-content:center;';
-  scrollArea.addEventListener('wheel',function(e){
-    if(e.ctrlKey||e.metaKey){e.preventDefault();state.schedaZoom=Math.max(0.4,Math.min(2.5,(state.schedaZoom||1)-(e.deltaY>0?0.1:-0.1)));applyZoom();}
-  },{passive:false});
+  scrollArea.style.cssText='flex:1;min-height:0;overflow:auto;padding:1.5rem;';
 
   pgWrap=document.createElement('div');
-  pgWrap.style.cssText='display:flex;flex-direction:column;align-items:center;gap:20px;transform-origin:top center;';
+  pgWrap.style.cssText='display:flex;flex-direction:column;align-items:center;gap:20px;';
 
   /* ---- HELPERS ---- */
   function makePage(){
@@ -18508,8 +19044,8 @@ function renderScheda() {
   function makeBubble(checked,onChange){
     var v=!!checked;
     var bub=document.createElement('div');
-    bub.style.cssText='width:9px;height:9px;border-radius:50%;border:1.5px solid #555;cursor:pointer;flex-shrink:0;background:'+(v?'#111':'transparent')+';';
-    bub.onclick=function(){v=!v;this.style.background=v?'#111':'transparent';onChange(v);};
+    bub.style.cssText='width:9px;height:9px;border-radius:50%;border:1.5px solid #555;cursor:'+(_dmView?'default':'pointer')+';flex-shrink:0;background:'+(v?'#111':'transparent')+';';
+    if(!_dmView) bub.onclick=function(){v=!v;this.style.background=v?'#111':'transparent';onChange(v);};
     return bub;
   }
   function makeStatBox(name,statKey){
@@ -18542,10 +19078,10 @@ function renderScheda() {
       if(!v){s[maestKey]=false;star.textContent='☆';star.style.color='#aaa';}
       updateSchedaDerived();ss();
     });
-    star.onmouseenter=function(){if(!s[maestKey])star.style.color=s[profKey]?'#c8a000':'#888';};
+    star.onmouseenter=function(){if(!_dmView && !s[maestKey])star.style.color=s[profKey]?'#c8a000':'#888';};
     star.onmouseleave=function(){star.style.color=s[maestKey]?'#c8a000':'#aaa';};
     star.onclick=function(){
-      if(!s[profKey])return;
+      if(_dmView || !s[profKey])return;
       s[maestKey]=!s[maestKey];
       star.textContent=s[maestKey]?'★':'☆';
       star.style.color=s[maestKey]?'#c8a000':'#aaa';
@@ -18646,9 +19182,9 @@ function renderScheda() {
   /* COL B - Saves/Skills */
   var cB=document.createElement('div'); cB.style.cssText='display:flex;flex-direction:column;';
   var ispRow1=document.createElement('div'); ispRow1.style.cssText='display:flex;gap:4px;margin-bottom:5px;';
-  var ispBox1=document.createElement('div'); ispBox1.style.cssText='flex:1;border:1.5px solid #666;border-radius:3px;text-align:center;padding:3px;cursor:pointer;';
+  var ispBox1=document.createElement('div'); ispBox1.style.cssText='flex:1;border:1.5px solid #666;border-radius:3px;text-align:center;padding:3px;cursor:'+(_dmView?'default':'pointer')+';';
   var ispIco=document.createElement('div'); ispIco.style.cssText='font-size:14px;'; ispIco.textContent=s.ispirazione?'★':'☆';
-  ispBox1.onclick=function(){s.ispirazione=!s.ispirazione;ispIco.textContent=s.ispirazione?'★':'☆';ss();};
+  if(!_dmView) ispBox1.onclick=function(){s.ispirazione=!s.ispirazione;ispIco.textContent=s.ispirazione?'★':'☆';ss();};
   ispBox1.appendChild(ispIco); ispBox1.appendChild(cellLbl('Ispirazione'));
   var bcBox1=document.createElement('div'); bcBox1.style.cssText='flex:1;border:1.5px solid #666;border-radius:3px;text-align:center;padding:3px;';
   var bcInp1=document.createElement('input'); bcInp1.type='number'; bcInp1.min=2; bcInp1.max=6; bcInp1.value=parseInt(s.bonusCompetenza)||2;
@@ -18701,8 +19237,8 @@ function renderScheda() {
     var lbl=document.createElement('span'); lbl.style.cssText='font-size:8px;min-width:44px;'; lbl.textContent=label;
     var bubs=document.createElement('div'); bubs.style.cssText='display:flex;gap:3px;';
     s[arrKey].forEach(function(v,i){
-      var bub=document.createElement('div'); bub.style.cssText='width:14px;height:14px;border-radius:50%;border:1.5px solid #555;cursor:pointer;background:'+(v?color:'transparent')+';';
-      (function(arr,idx,c){bub.onclick=function(){s[arr][idx]=!s[arr][idx];this.style.background=s[arr][idx]?c:'transparent';ss();};})(arrKey,i,color); bubs.appendChild(bub);
+      var bub=document.createElement('div'); bub.style.cssText='width:14px;height:14px;border-radius:50%;border:1.5px solid #555;cursor:'+(_dmView?'default':'pointer')+';background:'+(v?color:'transparent')+';';
+      if(!_dmView)(function(arr,idx,c){bub.onclick=function(){s[arr][idx]=!s[arr][idx];this.style.background=s[arr][idx]?c:'transparent';ss();};})(arrKey,i,color); bubs.appendChild(bub);
     }); row.appendChild(lbl); row.appendChild(bubs); return row;
   }
   tsmB1.appendChild(makeDeathRow('Successi','successi','#555')); tsmB1.appendChild(makeDeathRow('Fallimenti','fallimenti','#c00'));
@@ -18731,9 +19267,9 @@ function renderScheda() {
   for(var fi=1;fi<=5;fi++){(function(lvl){
     var bub=document.createElement('div');
     var isAct=(s.livelloFollia||0)>=lvl;
-    bub.style.cssText='width:22px;height:22px;border-radius:50%;border:1.5px solid #7a3a7a;cursor:pointer;background:'+(isAct?'#7a3a7a':'transparent')+';display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:bold;color:'+(isAct?'#fff':'#7a3a7a')+';box-sizing:border-box;';
+    bub.style.cssText='width:22px;height:22px;border-radius:50%;border:1.5px solid #7a3a7a;cursor:'+(_dmView?'default':'pointer')+';background:'+(isAct?'#7a3a7a':'transparent')+';display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:bold;color:'+(isAct?'#fff':'#7a3a7a')+';box-sizing:border-box;';
     bub.textContent=String(lvl);
-    bub.onclick=function(){ s.livelloFollia=((s.livelloFollia||0)===lvl?0:lvl); renderMain(); };
+    if(!_dmView) bub.onclick=function(){ s.livelloFollia=((s.livelloFollia||0)===lvl?0:lvl); ss(); renderMain(); };
     folliaRow.appendChild(bub);
   })(fi);}
   folliaB1.appendChild(folliaRow); cC.appendChild(folliaB1);
@@ -18798,15 +19334,17 @@ function renderScheda() {
   var bg2G=document.createElement('div'); bg2G.style.cssText='display:grid;grid-template-columns:220px 1fr;gap:8px;flex:1;align-items:stretch;';
   var bg2L=document.createElement('div'); bg2L.style.cssText='display:flex;flex-direction:column;gap:6px;height:100%;overflow:hidden;';
   /* immagine personaggio — altezza fissa in alto */
-  var aspImgB=document.createElement('div'); aspImgB.style.cssText='border:1px solid #aaa;border-radius:3px;overflow:hidden;cursor:pointer;position:relative;background:#f5f5f5;display:flex;align-items:center;justify-content:center;height:280px;flex-shrink:0;';
+  var aspImgB=document.createElement('div'); aspImgB.style.cssText='border:1px solid #aaa;border-radius:3px;overflow:hidden;cursor:'+(_dmView?'default':'pointer')+';position:relative;background:#f5f5f5;display:flex;align-items:center;justify-content:center;height:280px;flex-shrink:0;';
   if(s.aspettoImg){
     var aspI2=document.createElement('img'); aspI2.src=s.aspettoImg; aspI2.style.cssText='width:100%;height:100%;object-fit:cover;'; aspImgB.appendChild(aspI2);
-    var aspDel=document.createElement('div'); aspDel.style.cssText='position:absolute;top:4px;right:4px;background:rgba(0,0,0,0.65);color:#fff;border-radius:3px;padding:1px 5px;cursor:pointer;font-size:11px;'; aspDel.textContent='✕';
-    aspDel.onclick=function(e){e.stopPropagation();s.aspettoImg='';ss();renderMain();}; aspImgB.appendChild(aspDel);
+    if(!_dmView){
+      var aspDel=document.createElement('div'); aspDel.style.cssText='position:absolute;top:4px;right:4px;background:rgba(0,0,0,0.65);color:#fff;border-radius:3px;padding:1px 5px;cursor:pointer;font-size:11px;'; aspDel.textContent='✕';
+      aspDel.onclick=function(e){e.stopPropagation();s.aspettoImg='';ss();renderMain();}; aspImgB.appendChild(aspDel);
+    }
   } else {
-    aspImgB.innerHTML='<div style="text-align:center;color:#aaa;font-family:Arial,sans-serif;"><div style="font-size:36px;">🧙</div><div style="font-size:10px;margin-top:6px;">Clicca per caricare<br>immagine personaggio</div></div>';
+    aspImgB.innerHTML='<div style="text-align:center;color:#aaa;font-family:Arial,sans-serif;"><div style="font-size:36px;">🧙</div><div style="font-size:10px;margin-top:6px;">'+(_dmView?'Nessun ritratto':'Clicca per caricare<br>immagine personaggio')+'</div></div>';
   }
-  aspImgB.onclick=function(e){
+  if(!_dmView) aspImgB.onclick=function(e){
     if(e.target.textContent==='✕') return;
     var inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
     inp.onchange=function(){
@@ -19282,8 +19820,35 @@ function renderScheda() {
     pgWrap = masterWrap;
   }
 
-  scrollArea.appendChild(pgWrap); wrap.appendChild(scrollArea);
-  setTimeout(function(){applyZoom();},0);
+  if (_dmView && pgWrap) {
+    pgWrap.querySelectorAll('input, textarea, select').forEach(function(el) {
+      if (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio') {
+        el.disabled = true;
+      } else {
+        el.readOnly = true;
+      }
+    });
+    pgWrap.querySelectorAll('button').forEach(function(btn) {
+      btn.style.display = 'none';
+    });
+  }
+
+  scrollArea.appendChild(pgWrap);
+  if (window.setupSheetViewport) {
+    _vp5e = window.setupSheetViewport({
+      scrollArea: scrollArea,
+      pagesWrap: pgWrap,
+      initialScale: state.schedaZoom || 1,
+      minScale: 0.4,
+      maxScale: 2.5,
+      step: 0.1,
+      onScaleChange: function(z) {
+        state.schedaZoom = z;
+        zLbl.textContent = Math.round(z * 100) + '%';
+      }
+    });
+  }
+  wrap.appendChild(scrollArea);
   return wrap;
 }
 
@@ -22374,7 +22939,9 @@ function renderSchedePG() {
   grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px;';
 
   filtered.forEach(function(item) {
-    var ch = item.char;
+    var ch = item.char || {};
+    var chTipo = _resolveSchedaTipo(ch);
+    var chSysLabel = _schedaSystemLabel(chTipo);
     var card = document.createElement('div');
     card.style.cssText = 'background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:6px;overflow:hidden;cursor:pointer;transition:border-color 0.15s,box-shadow 0.15s;';
     card.onmouseenter = function() { card.style.borderColor = 'var(--gold-dim)'; card.style.boxShadow = '0 4px 16px rgba(0,0,0,0.35)'; };
@@ -22382,22 +22949,24 @@ function renderSchedePG() {
     card.onclick = (function(it) { return function() {
       state.schedePGOpenChar = it;
       state.schedePGViewMode = true;
-      state.scheda = Object.assign(_schedaFix(it.char), {id: it.charId});
+      state.scheda = _prepareSchedaForOpen(it.char, it.charId);
       state.schedaAttivaId = it.charId;
       state.schedaLoaded = true;
-      /* carica compagni dal dato già scaricato */
+      /* carica compagni dal dato già scaricato (clonato per evitare mutazioni) */
       state.companions = {};
       var _ud = state.schedePGAll[it.username];
       if (_ud && _ud.companions && _ud.companions[it.charId]) {
-        state.companions[it.charId] = _ud.companions[it.charId];
+        try { state.companions[it.charId] = JSON.parse(JSON.stringify(_ud.companions[it.charId])); }
+        catch(e) { state.companions[it.charId] = _ud.companions[it.charId]; }
       }
       renderMain();
     }; })(item);
 
     var imgBox = document.createElement('div');
     imgBox.style.cssText = 'width:100%;height:140px;background:var(--bg-card-elevated);display:flex;align-items:center;justify-content:center;overflow:hidden;';
-    if (ch.aspettoImg || ch.avatar || ch.portrait) {
-      var img = document.createElement('img'); img.src = ch.aspettoImg || ch.avatar || ch.portrait;
+    var _cardImg = ch.aspettoImg || ch.avatar || ch.portrait || '';
+    if (_cardImg) {
+      var img = document.createElement('img'); img.src = _cardImg;
       img.style.cssText = 'width:100%;height:100%;object-fit:cover;'; imgBox.appendChild(img);
     } else {
       var ph = document.createElement('div'); ph.style.cssText = 'font-size:48px;line-height:1;'; ph.textContent = '🧙'; imgBox.appendChild(ph);
@@ -22407,19 +22976,35 @@ function renderSchedePG() {
     var info = document.createElement('div');
     info.style.cssText = 'padding:10px 12px 12px;';
 
+    var _dhName = (ch.daggerheart_data && ch.daggerheart_data.p1_nome) ? String(ch.daggerheart_data.p1_nome).trim() : '';
     var nome = document.createElement('div');
-    nome.style.cssText = 'font-family:\'Cinzel\',serif;font-size:13px;font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px;';
-    nome.textContent = ch.nomePersonaggio || ch.eroe || ch.nome || 'Senza nome'; info.appendChild(nome);
+    nome.style.cssText = 'font-family:\'Cinzel\',serif;font-size:13px;font-weight:700;color:var(--text-strong, var(--text-primary));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px;';
+    nome.textContent = ch.nomePersonaggio || ch.eroe || ch.nome || _dhName || 'Senza nome'; info.appendChild(nome);
 
-    if (ch.classelivello) {
+    var _clsText = ch.classelivello || ch.classeLivello || ((ch.daggerheart_data && ch.daggerheart_data.p1_classe_sottoclasse) ? ch.daggerheart_data.p1_classe_sottoclasse : '');
+    if (_clsText) {
       var cl = document.createElement('div');
       cl.style.cssText = 'font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:6px;';
-      cl.textContent = ch.classelivello; info.appendChild(cl);
+      cl.textContent = _clsText; info.appendChild(cl);
     }
+
+    var badgeRow = document.createElement('div');
+    badgeRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;align-items:center;';
 
     var badge = document.createElement('div');
     badge.style.cssText = 'display:inline-block;font-size:9px;font-family:\'Cinzel\',serif;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;padding:2px 7px;border-radius:2px;background:rgba(201,165,92,0.12);color:var(--gold-dim);border:1px solid rgba(201,165,92,0.25);';
-    badge.textContent = item.username; info.appendChild(badge);
+    badge.textContent = item.username;
+    badgeRow.appendChild(badge);
+
+    var sysBadge = document.createElement('div');
+    sysBadge.style.cssText = 'display:inline-block;font-size:9px;font-family:\'Inter\',sans-serif;font-weight:700;letter-spacing:0.05em;padding:2px 6px;border-radius:2px;' +
+      (chTipo !== 'normale'
+        ? 'background:rgba(80,150,230,0.16);color:#8ec5ff;border:1px solid rgba(80,150,230,0.38);'
+        : 'background:rgba(255,255,255,0.06);color:var(--text-muted);border:1px solid var(--border-subtle);');
+    sysBadge.textContent = chSysLabel;
+    badgeRow.appendChild(sysBadge);
+
+    info.appendChild(badgeRow);
 
     card.appendChild(info);
     grid.appendChild(card);
@@ -23547,24 +24132,28 @@ function _ovEnsure(layerKey) {
 }
 
 function _ovFbSavePoly(lk, pid, data) {
+  if (!isDM()) return;
   var mid = state.mappaActiveId;
   if (!_db || !mid) return;
   _db.ref(_mappaBasePath()+'/maps/'+mid+'/overlays/'+lk+'/polygons/'+pid).set(data);
 }
 
 function _ovFbDelPoly(lk, pid) {
+  if (!isDM()) return;
   var mid = state.mappaActiveId;
   if (!_db || !mid) return;
   _db.ref(_mappaBasePath()+'/maps/'+mid+'/overlays/'+lk+'/polygons/'+pid).remove();
 }
 
 function _ovFbSaveFaction(lk, fid, data) {
+  if (!isDM()) return;
   var mid = state.mappaActiveId;
   if (!_db || !mid) return;
   _db.ref(_mappaBasePath()+'/maps/'+mid+'/overlays/'+lk+'/factions/'+fid).set(data);
 }
 
 function _ovFbDelFaction(lk, fid) {
+  if (!isDM()) return;
   var mid = state.mappaActiveId;
   if (!_db || !mid) return;
   _db.ref(_mappaBasePath()+'/maps/'+mid+'/overlays/'+lk+'/factions/'+fid).remove();
@@ -23586,10 +24175,11 @@ function refreshMappaOverlays() {
   var leg = document.querySelector('.mappa-overlay-legend');
   if (vis === 'none') { if (leg) leg.style.display = 'none'; return; }
   var ld = _ovGetLayer(vis);
-  if (!ld || !ld.polygons) { if (leg) leg.style.display = 'none'; return; }
+  if (!ld) { if (leg) leg.style.display = 'none'; return; }
   var factions = ld.factions || {};
-  Object.keys(ld.polygons).forEach(function(pid) {
-    var poly = ld.polygons[pid];
+  var polygons = ld.polygons || {};
+  Object.keys(polygons).forEach(function(pid) {
+    var poly = polygons[pid];
     if (!poly || !poly.points || poly.points.length < 3) return;
     var fac = factions[poly.factionId] || {};
     var col = fac.colore || '#888';
@@ -23612,30 +24202,33 @@ function refreshMappaOverlays() {
     _overlayPolyLayer.addLayer(lp);
   });
   /* Legenda */
-  if (leg) _buildOverlayLegend(leg, vis, factions, ld.polygons);
+  if (leg) _buildOverlayLegend(leg, vis, factions, polygons);
 }
 
 function _buildOverlayLegend(leg, visKey, factions, polygons) {
   var used = {};
-  Object.keys(polygons).forEach(function(pid){ var fid = polygons[pid].factionId; if (factions[fid]) used[fid] = factions[fid]; });
+  Object.keys(polygons || {}).forEach(function(pid){ var fid = polygons[pid].factionId; if (factions[fid]) used[fid] = factions[fid]; });
+  Object.keys(factions || {}).forEach(function(fid){ if (factions[fid] && (factions[fid].nome || used[fid])) used[fid] = factions[fid]; });
   var keys = Object.keys(used);
   if (!keys.length) { leg.style.display = 'none'; return; }
   var def = OVERLAY_DEFS.filter(function(d){ return d.key === visKey; })[0] || {};
   leg.style.display = 'block';
   leg.innerHTML = '';
   var title = document.createElement('div');
-  title.style.cssText = 'font-family:Cinzel,serif;font-size:9px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:#b89a58;margin-bottom:7px;border-bottom:1px solid rgba(201,165,92,0.3);padding-bottom:4px;';
+  title.style.cssText = 'font-family:Cinzel,serif;font-size:9px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:#b89a58;margin-bottom:7px;border-bottom:1px solid rgba(201,165,92,0.3);padding-bottom:4px;cursor:pointer;';
   title.textContent = (def.icon||'') + ' ' + (def.label||visKey);
+  title.title = 'Clicca per aprire il pannello Politica / Fazioni';
+  title.onclick = function() { _toggleOverlayPanel(visKey); };
   leg.appendChild(title);
   keys.forEach(function(fid){
     var fac = used[fid];
     var row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:center;gap:7px;margin-bottom:4px;';
     var sw = document.createElement('div');
-    sw.style.cssText = 'width:13px;height:13px;border-radius:2px;border:1px solid rgba(255,255,255,0.2);background:'+fac.colore+';flex-shrink:0;';
+    sw.style.cssText = 'width:13px;height:13px;border-radius:2px;border:1px solid rgba(255,255,255,0.2);background:'+(fac.colore||'#888')+';flex-shrink:0;';
     var lbl = document.createElement('div');
     lbl.style.cssText = 'font-size:12px;color:#e8d9bc;font-family:EB Garamond,Georgia,serif;';
-    lbl.textContent = fac.nome || 'Zona';
+    lbl.textContent = fac.nome || 'Fazione senza nome';
     row.appendChild(sw); row.appendChild(lbl);
     leg.appendChild(row);
   });
@@ -23644,7 +24237,7 @@ function _buildOverlayLegend(leg, visKey, factions, polygons) {
 /* ---- DISEGNO POLIGONI ---- */
 
 function _ovStartDraw(layerKey, factionId) {
-  if (!_leafletMap) return;
+  if (!isDM() || !_leafletMap) return;
   _ovDrawActive = true; _ovDrawLayerKey = layerKey; _ovDrawFactionId = factionId;
   _ovDrawPoints = [];
   _clearOvDrawPreview();
@@ -23652,9 +24245,12 @@ function _ovStartDraw(layerKey, factionId) {
   _leafletMap.getContainer().style.cursor = 'crosshair';
   var hint = document.querySelector('.mappa-draw-hint');
   if (hint) {
-    hint.style.display = 'block';
+    hint.style.display = 'flex';
+    hint.style.pointerEvents = 'auto';
     hint.innerHTML =
-      '<span class="ov-hint-text" style="color:#f0d070;">🖊 0 vertici — clicca sulla mappa per aggiungere punti · <b>Shift+S</b> per salvare · ESC per annullare</span>';
+      '<span class="ov-hint-text" style="color:#f0d070;">🖊 0 vertici — clicca sulla mappa per aggiungere punti</span>' +
+      '<button type="button" onclick="_ovFinishDraw()" style="margin-left:8px;background:var(--gold);border:none;color:#111;font-weight:700;border-radius:4px;padding:3px 10px;cursor:pointer;font-size:11px;font-family:inherit;">💾 Salva Zona</button>' +
+      '<button type="button" onclick="_ovCancelDraw()" style="margin-left:4px;background:rgba(200,70,70,0.25);border:1px solid rgba(200,70,70,0.6);color:#ffaaaa;border-radius:4px;padding:3px 8px;cursor:pointer;font-size:11px;font-family:inherit;">✕ Annulla</button>';
   }
 }
 
@@ -23666,9 +24262,7 @@ function _ovCancelDraw() {
   _ovDrawPoints = []; _ovDrawLayerKey = null; _ovDrawFactionId = null;
   var hint = document.querySelector('.mappa-draw-hint');
   if (hint) hint.style.display = 'none';
-  /* ripristina bottone */
-  var btn = document.getElementById('ov-draw-btn');
-  if (btn) { btn.textContent = '✏ Disegna Zona'; btn.classList.remove('active'); }
+  document.querySelectorAll('.ov-draw-fac-btn').forEach(function(b){ b.textContent = '✏'; b.style.color = 'var(--gold-dim)'; });
 }
 
 function _clearOvDrawPreview() {
@@ -23680,7 +24274,7 @@ function _clearOvDrawPreview() {
 }
 
 function _ovFinishDraw() {
-  if (!_ovDrawActive) return;
+  if (!isDM() || !_ovDrawActive) return;
   if (_ovDrawPoints.length < 3) {
     var hint = document.querySelector('.mappa-draw-hint');
     if (hint) {
@@ -23701,7 +24295,7 @@ function _ovFinishDraw() {
   /* attiva il layer se non è già visibile, così l'utente vede subito la zona */
   if (state.mappaLayerVisible !== lk) {
     state.mappaLayerVisible = lk;
-    document.querySelectorAll('.mappa-layer-btn').forEach(function(b){ b.classList.remove('active'); });
+    document.querySelectorAll('.mappa-layer-btn[data-lk]').forEach(function(b){ b.classList.remove('active'); });
     var lb = document.querySelector('.mappa-layer-btn[data-lk="' + lk + '"]');
     if (lb) lb.classList.add('active');
   }
@@ -23713,11 +24307,12 @@ function _ovFinishDraw() {
   var hint2 = document.querySelector('.mappa-draw-hint');
   if (hint2) {
     var facNome = (ld.factions && ld.factions[fid] && ld.factions[fid].nome) ? ld.factions[fid].nome : '';
-    hint2.style.display = 'block';
+    hint2.style.display = 'flex';
+    hint2.style.pointerEvents = 'auto';
     hint2.innerHTML =
-      '<span style="color:#90ee90;">✅ Zona salvata' + (facNome ? ' per &ldquo;' + facNome + '&rdquo;' : '') + '!</span>' +
-      '<span style="color:var(--text-muted);font-size:11px;margin-left:8px;">Per una zona staccata della stessa fazione →</span>' +
-      '<button onclick="_ovStartDraw(\'' + lk + '\',\'' + fid + '\')" style="margin-left:8px;background:rgba(201,165,92,0.15);border:1px solid var(--gold-dim);color:var(--gold);border-radius:4px;padding:4px 12px;cursor:pointer;font-size:11px;font-family:inherit;vertical-align:middle;">✏ Altra Zona</button>';
+      '<span style="color:#90ee90;">✅ Zona salvata' + (facNome ? ' per &ldquo;' + escapeHtml(facNome) + '&rdquo;' : '') + '!</span>' +
+      '<span style="color:var(--text-muted);font-size:11px;margin-left:8px;">Per una zona staccata →</span>' +
+      '<button type="button" onclick="_ovStartDraw(\'' + lk + '\',\'' + fid + '\')" style="margin-left:8px;background:rgba(201,165,92,0.15);border:1px solid var(--gold-dim);color:var(--gold);border-radius:4px;padding:4px 12px;cursor:pointer;font-size:11px;font-family:inherit;vertical-align:middle;">✏ Altra Zona</button>';
     setTimeout(function() {
       var h2 = document.querySelector('.mappa-draw-hint');
       if (h2 && !_ovDrawActive) h2.style.display = 'none';
@@ -23725,166 +24320,270 @@ function _ovFinishDraw() {
   }
 }
 
-/* ---- PANNELLO DM GESTIONE FAZIONI ---- */
+function _toggleOverlayPanel(preferredLayerKey) {
+  var panel = document.querySelector('.mappa-overlay-panel');
+  if (!panel) return;
+  var lk = preferredLayerKey || (state.mappaLayerVisible !== 'none' ? state.mappaLayerVisible : OVERLAY_DEFS[0].key);
+  if (panel.classList.contains('open') && (!preferredLayerKey || panel.dataset.lk === lk)) {
+    panel.classList.remove('open');
+    return;
+  }
+  if (state.mappaLayerVisible === 'none') {
+    state.mappaLayerVisible = lk;
+    document.querySelectorAll('.mappa-layer-btn[data-lk]').forEach(function(b){
+      b.classList.toggle('active', b.dataset.lk === lk);
+    });
+    refreshMappaOverlays();
+  }
+  panel.dataset.lk = lk;
+  panel.classList.add('open');
+  _renderOverlayPanel(panel, lk);
+}
+
+/* ---- PANNELLO POLITICA / FAZIONI (Admin & DM = CRUD completo, PG = sola lettura) ---- */
 
 function _renderOverlayPanel(panel, layerKey) {
-  var def = OVERLAY_DEFS.filter(function(d){ return d.key === layerKey; })[0] || { label: layerKey, icon: '◉' };
+  var canEdit = isDM();
+  var def = OVERLAY_DEFS.filter(function(d){ return d.key === layerKey; })[0] || OVERLAY_DEFS[0] || { key: 'political', label: 'Politica', icon: '⚑' };
+  layerKey = def.key;
+  panel.dataset.lk = layerKey;
   panel.innerHTML = '';
 
   /* Header */
   var head = document.createElement('div');
   head.className = 'mappa-overlay-panel-head';
   var htitle = document.createElement('span');
-  htitle.style.cssText = 'font-family:Cinzel,serif;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.2em;color:var(--gold-bright);';
-  htitle.textContent = def.icon + ' ' + def.label;
+  htitle.style.cssText = 'font-family:Cinzel,serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.16em;color:var(--gold-bright);';
+  htitle.textContent = '⚑ Politica & Fazioni';
   var hclose = document.createElement('button');
-  hclose.style.cssText = 'background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;line-height:1;padding:0;';
+  hclose.type = 'button';
+  hclose.style.cssText = 'background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;line-height:1;padding:2px 4px;';
   hclose.textContent = '✕';
   hclose.onclick = function() { panel.classList.remove('open'); };
   head.appendChild(htitle); head.appendChild(hclose);
   panel.appendChild(head);
 
+  /* Selettore Tab Politica / Associazioni */
+  var tabsRow = document.createElement('div');
+  tabsRow.style.cssText = 'display:flex;gap:6px;padding:8px 10px;border-bottom:1px solid var(--border-subtle);background:rgba(0,0,0,0.18);';
+  OVERLAY_DEFS.forEach(function(d) {
+    var tb = document.createElement('button');
+    tb.type = 'button';
+    var isAct = d.key === layerKey;
+    tb.style.cssText = 'flex:1;font-family:Cinzel,serif;font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;padding:5px 8px;border-radius:6px;cursor:pointer;transition:all 0.15s;' +
+      (isAct ? 'background:rgba(212,175,55,0.2);border:1px solid var(--gold);color:var(--gold-bright);' : 'background:transparent;border:1px solid var(--border-soft);color:var(--text-muted);');
+    tb.textContent = d.icon + ' ' + d.label;
+    tb.onclick = function() {
+      state.mappaLayerVisible = d.key;
+      document.querySelectorAll('.mappa-layer-btn[data-lk]').forEach(function(b){
+        b.classList.toggle('active', b.dataset.lk === d.key);
+      });
+      refreshMappaOverlays();
+      _renderOverlayPanel(panel, d.key);
+    };
+    tabsRow.appendChild(tb);
+  });
+  panel.appendChild(tabsRow);
+
   var body = document.createElement('div');
   body.style.cssText = 'flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px;';
   panel.appendChild(body);
 
-  var ld = _ovEnsure(layerKey);
-  var factions = ld.factions;
-  var polygons = ld.polygons;
+  var ld = canEdit ? _ovEnsure(layerKey) : (_ovGetLayer(layerKey) || { factions: {}, polygons: {} });
+  if (!ld) {
+    var noMap = document.createElement('div');
+    noMap.style.cssText = 'font-size:12px;color:var(--text-muted);font-style:italic;padding:1rem 0.5rem;text-align:center;';
+    noMap.textContent = 'Seleziona una mappa attiva per visualizzare le fazioni.';
+    body.appendChild(noMap);
+    return;
+  }
+  var factions = ld.factions || {};
+  var polygons = ld.polygons || {};
 
-  /* Layer toggle link */
-  var toggleNote = document.createElement('div');
-  toggleNote.style.cssText = 'font-size:11px;color:var(--text-muted);font-style:italic;margin-bottom:4px;';
+  /* Barra stato visibilità layer sulla mappa + badge ruolo PG */
+  var statusRow = document.createElement('div');
+  statusRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:2px;';
   var vis = state.mappaLayerVisible === layerKey;
-  toggleNote.textContent = vis ? '✅ Layer attivo sulla mappa' : '⭕ Layer non visibile — attivalo dalla barra in basso';
-  body.appendChild(toggleNote);
+  var visToggleBtn = document.createElement('button');
+  visToggleBtn.type = 'button';
+  visToggleBtn.style.cssText = 'font-size:11px;padding:3px 9px;border-radius:6px;cursor:pointer;border:1px solid ' + (vis ? 'rgba(120,210,130,0.5)' : 'var(--border-soft)') + ';background:' + (vis ? 'rgba(60,150,70,0.16)' : 'rgba(255,255,255,0.04)') + ';color:' + (vis ? '#98e698' : 'var(--text-muted)') + ';';
+  visToggleBtn.textContent = vis ? '👁 Zone visibili sulla mappa' : '👁 Mostra zone sulla mappa';
+  visToggleBtn.onclick = function() {
+    state.mappaLayerVisible = vis ? 'none' : layerKey;
+    document.querySelectorAll('.mappa-layer-btn[data-lk]').forEach(function(b){
+      b.classList.toggle('active', b.dataset.lk === state.mappaLayerVisible);
+    });
+    refreshMappaOverlays();
+    _renderOverlayPanel(panel, layerKey);
+  };
+  statusRow.appendChild(visToggleBtn);
+
+  if (!canEdit) {
+    var roBadge = document.createElement('span');
+    roBadge.className = 'ov-readonly-badge';
+    roBadge.style.cssText = 'font-family:Cinzel,serif;font-size:9px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--gold-dim);border:1px solid var(--border-soft);border-radius:4px;padding:2px 7px;background:rgba(212,175,55,0.08);';
+    roBadge.textContent = 'Sola lettura';
+    statusRow.appendChild(roBadge);
+  }
+  body.appendChild(statusRow);
 
   /* SEZIONE FAZIONI */
   var facTitle = document.createElement('div');
-  facTitle.style.cssText = 'font-family:Cinzel,serif;font-size:9px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:var(--gold-dim);margin-top:6px;border-bottom:1px solid var(--border-subtle);padding-bottom:4px;margin-bottom:6px;';
-  facTitle.textContent = 'Fazioni / Entità';
+  facTitle.style.cssText = 'font-family:Cinzel,serif;font-size:9.5px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:var(--gold-dim);margin-top:4px;border-bottom:1px solid var(--border-subtle);padding-bottom:4px;margin-bottom:4px;';
+  facTitle.textContent = def.label + ' — Fazioni / Entità (' + Object.keys(factions).length + ')';
   body.appendChild(facTitle);
 
   /* Lista fazioni */
   var facList = document.createElement('div');
-  Object.keys(factions).forEach(function(fid) {
-    var fac = factions[fid];
+  var fids = Object.keys(factions);
+  if (fids.length === 0) {
+    var emptyFac = document.createElement('div');
+    emptyFac.style.cssText = 'font-size:12px;color:var(--text-faint);font-style:italic;padding:0.8rem 0.4rem;text-align:center;';
+    emptyFac.textContent = canEdit ? 'Nessuna fazione creata. Usa "+ Nuova Fazione" per iniziare.' : 'Nessuna fazione registrata in questa sezione.';
+    facList.appendChild(emptyFac);
+  }
+
+  fids.forEach(function(fid) {
+    var fac = factions[fid] || {};
     var row = document.createElement('div');
     row.className = 'ovfac-row';
 
-    /* Swatch colore (cliccabile) */
+    /* Swatch colore */
     var sw = document.createElement('div');
     sw.className = 'ovfac-swatch';
     sw.style.background = fac.colore || '#888';
-    var colorInp = document.createElement('input');
-    colorInp.type = 'color'; colorInp.value = fac.colore || '#888888';
-    colorInp.oninput = (function(_fid, _sw){ return function(){
-      factions[_fid].colore = this.value;
-      _sw.style.background = this.value;
-      _ovFbSaveFaction(layerKey, _fid, factions[_fid]);
-      refreshMappaOverlays();
-    }; })(fid, sw);
-    sw.appendChild(colorInp);
+    if (canEdit) {
+      var colorInp = document.createElement('input');
+      colorInp.type = 'color'; colorInp.value = fac.colore || '#888888';
+      colorInp.oninput = (function(_fid, _sw){ return function(){
+        factions[_fid].colore = this.value;
+        _sw.style.background = this.value;
+        _ovFbSaveFaction(layerKey, _fid, factions[_fid]);
+        refreshMappaOverlays();
+      }; })(fid, sw);
+      sw.appendChild(colorInp);
+    } else {
+      sw.style.cursor = 'default';
+    }
+    row.appendChild(sw);
 
-    /* Nome fazione */
-    var nameInp = document.createElement('input');
-    nameInp.type = 'text'; nameInp.className = 'ovfac-name';
-    nameInp.value = fac.nome || '';
-    nameInp.placeholder = 'Nome fazione…';
-    nameInp.oninput = (function(_fid){ return function(){
-      factions[_fid].nome = this.value;
-      _ovFbSaveFaction(layerKey, _fid, factions[_fid]);
-      refreshMappaOverlays();
-    }; })(fid);
+    /* Nome fazione (input per Admin/DM, testo statico per PG) */
+    if (canEdit) {
+      var nameInp = document.createElement('input');
+      nameInp.type = 'text'; nameInp.className = 'ovfac-name';
+      nameInp.value = fac.nome || '';
+      nameInp.placeholder = 'Nome fazione…';
+      nameInp.oninput = (function(_fid){ return function(){
+        factions[_fid].nome = this.value;
+        _ovFbSaveFaction(layerKey, _fid, factions[_fid]);
+        refreshMappaOverlays();
+      }; })(fid);
+      row.appendChild(nameInp);
+    } else {
+      var nameRo = document.createElement('span');
+      nameRo.className = 'ovfac-name-readonly';
+      nameRo.style.cssText = 'flex:1;color:var(--text-strong);font-size:13.5px;font-weight:500;min-width:0;word-break:break-word;';
+      nameRo.textContent = fac.nome || 'Fazione senza nome';
+      row.appendChild(nameRo);
+    }
 
     /* Contatore poligoni */
-    var polyCount = Object.keys(polygons).filter(function(pid){ return polygons[pid].factionId === fid; }).length;
+    var polyCount = Object.keys(polygons).filter(function(pid){ return polygons[pid] && polygons[pid].factionId === fid; }).length;
     var cnt = document.createElement('span');
-    cnt.style.cssText = 'font-size:10px;color:var(--text-muted);flex-shrink:0;';
-    cnt.title = polyCount + ' zone disegnate';
-    cnt.textContent = '(' + polyCount + ')';
+    cnt.style.cssText = 'font-size:10.5px;color:var(--text-muted);flex-shrink:0;';
+    cnt.title = polyCount + ' zone sulla mappa';
+    cnt.textContent = canEdit ? ('(' + polyCount + ')') : (polyCount + (polyCount === 1 ? ' zona' : ' zone'));
+    row.appendChild(cnt);
 
-    /* Pulsante disegna */
-    var drawBtn = document.createElement('button');
-    drawBtn.id = 'ov-draw-btn';
-    drawBtn.style.cssText = 'background:transparent;border:1px solid rgba(201,165,92,0.4);color:var(--gold-dim);border-radius:3px;padding:2px 7px;font-size:10px;cursor:pointer;white-space:nowrap;flex-shrink:0;';
-    drawBtn.textContent = '✏';
-    drawBtn.title = 'Disegna zona per questa fazione';
-    drawBtn.onclick = (function(_fid, _btn){ return function(){
-      if (_ovDrawActive) { _ovCancelDraw(); _btn.textContent = '✏'; return; }
-      /* disattiva altri draw btn */
-      facList.querySelectorAll('.ov-draw-fac-btn').forEach(function(b){ b.textContent = '✏'; b.style.color = 'var(--gold-dim)'; });
-      _btn.textContent = '⏹'; _btn.style.color = '#f0d070';
-      _ovStartDraw(layerKey, _fid);
-    }; })(fid, drawBtn);
-    drawBtn.className = 'ov-draw-fac-btn';
+    if (canEdit) {
+      /* Pulsante disegna (solo Admin/DM) */
+      var drawBtn = document.createElement('button');
+      drawBtn.type = 'button';
+      drawBtn.style.cssText = 'background:transparent;border:1px solid rgba(201,165,92,0.4);color:var(--gold-dim);border-radius:4px;padding:2px 7px;font-size:10px;cursor:pointer;white-space:nowrap;flex-shrink:0;';
+      drawBtn.textContent = '✏';
+      drawBtn.title = 'Disegna zona per questa fazione';
+      drawBtn.onclick = (function(_fid, _btn){ return function(){
+        if (_ovDrawActive) { _ovCancelDraw(); _btn.textContent = '✏'; return; }
+        facList.querySelectorAll('.ov-draw-fac-btn').forEach(function(b){ b.textContent = '✏'; b.style.color = 'var(--gold-dim)'; });
+        _btn.textContent = '⏹'; _btn.style.color = '#f0d070';
+        _ovStartDraw(layerKey, _fid);
+      }; })(fid, drawBtn);
+      drawBtn.className = 'ov-draw-fac-btn';
+      row.appendChild(drawBtn);
 
-    /* Elimina fazione */
-    var delBtn = document.createElement('button');
-    delBtn.style.cssText = 'background:transparent;border:none;color:#e88;cursor:pointer;font-size:13px;flex-shrink:0;padding:0;line-height:1;';
-    delBtn.textContent = '✕';
-    delBtn.title = 'Elimina fazione e tutte le sue zone';
-    delBtn.onclick = (function(_fid){ return function(){
-      var facNome = factions[_fid] ? (factions[_fid].nome || 'questa fazione') : 'questa fazione';
-      if (!confirm('Eliminare "' + facNome + '" e tutte le sue zone? Non recuperabile.')) return;
-      _ovFbDelFaction(layerKey, _fid);
-      delete factions[_fid];
-      refreshMappaOverlays();
-      _renderOverlayPanel(panel, layerKey);
-    }; })(fid);
+      /* Elimina fazione (solo Admin/DM) */
+      var delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'ov-del-fac-btn';
+      delBtn.style.cssText = 'background:transparent;border:none;color:#e88;cursor:pointer;font-size:13px;flex-shrink:0;padding:0 2px;line-height:1;';
+      delBtn.textContent = '✕';
+      delBtn.title = 'Elimina fazione e tutte le sue zone';
+      delBtn.onclick = (function(_fid){ return function(){
+        var facNome = factions[_fid] ? (factions[_fid].nome || 'questa fazione') : 'questa fazione';
+        if (!confirm('Eliminare "' + facNome + '" e tutte le sue zone? Non recuperabile.')) return;
+        _ovFbDelFaction(layerKey, _fid);
+        delete factions[_fid];
+        refreshMappaOverlays();
+        _renderOverlayPanel(panel, layerKey);
+      }; })(fid);
+      row.appendChild(delBtn);
+    }
 
-    row.appendChild(sw); row.appendChild(nameInp); row.appendChild(cnt); row.appendChild(drawBtn); row.appendChild(delBtn);
     facList.appendChild(row);
   });
   body.appendChild(facList);
 
-  /* Aggiungi fazione */
-  var addFacBtn = document.createElement('button');
-  addFacBtn.className = 'mappa-btn mappa-btn-add-map';
-  addFacBtn.style.cssText += 'font-size:10px;padding:5px 10px;width:100%;justify-content:center;margin-top:4px;';
-  addFacBtn.textContent = '+ Nuova Fazione';
-  addFacBtn.onclick = function() {
-    var fid = 'fac_' + Date.now();
-    var colors = ['#4a7fc1','#c14a4a','#4ac14a','#c19a4a','#9a4ac1','#4ac1b8','#c14a9a','#c1874a'];
-    var usedCount = Object.keys(factions).length;
-    var defColor = colors[usedCount % colors.length];
-    factions[fid] = { nome: '', colore: defColor };
-    _ovFbSaveFaction(layerKey, fid, factions[fid]);
-    _renderOverlayPanel(panel, layerKey);
-    /* focus sul nuovo campo nome */
-    setTimeout(function(){ var rows = facList.querySelectorAll('.ovfac-row'); if(rows.length) { var inp = rows[rows.length-1].querySelector('.ovfac-name'); if(inp) inp.focus(); } }, 50);
-  };
-  body.appendChild(addFacBtn);
+  /* Aggiungi fazione + Hint disegno (SOLO Admin e DM) */
+  if (canEdit) {
+    var addFacBtn = document.createElement('button');
+    addFacBtn.type = 'button';
+    addFacBtn.className = 'mappa-btn mappa-btn-add-map ov-add-fac-btn';
+    addFacBtn.style.cssText += 'font-size:10px;padding:6px 10px;width:100%;justify-content:center;margin-top:4px;';
+    addFacBtn.textContent = '+ Nuova Fazione';
+    addFacBtn.onclick = function() {
+      var fid = 'fac_' + Date.now();
+      var colors = ['#4a7fc1','#c14a4a','#4ac14a','#c19a4a','#9a4ac1','#4ac1b8','#c14a9a','#c1874a'];
+      var usedCount = Object.keys(factions).length;
+      var defColor = colors[usedCount % colors.length];
+      factions[fid] = { nome: '', colore: defColor };
+      _ovFbSaveFaction(layerKey, fid, factions[fid]);
+      refreshMappaOverlays();
+      _renderOverlayPanel(panel, layerKey);
+      setTimeout(function(){ var rows = facList.querySelectorAll('.ovfac-row'); if(rows.length) { var inp = rows[rows.length-1].querySelector('.ovfac-name'); if(inp) inp.focus(); } }, 50);
+    };
+    body.appendChild(addFacBtn);
 
-  /* Hint ESC */
-  var hintDiv = document.createElement('div');
-  hintDiv.style.cssText = 'font-size:10px;color:var(--text-faint);font-style:italic;margin-top:8px;line-height:1.5;border-top:1px solid var(--border-subtle);padding-top:8px;';
-  hintDiv.innerHTML = '<b>Come disegnare:</b><br>1. Clicca ✏ accanto alla fazione<br>2. Click sulla mappa per aggiungere vertici (illimitati)<br>3. Clicca <b>💾 Salva Zona</b> per chiudere<br>4. ESC per annullare<br><br><b>Zone staccate:</b> salva la prima zona, poi clicca di nuovo ✏ per disegnarne un\'altra separata della stessa fazione.<br><br><b>Tasto destro</b> su un poligono per eliminarlo';
-  body.appendChild(hintDiv);
+    var hintDiv = document.createElement('div');
+    hintDiv.style.cssText = 'font-size:10.5px;color:var(--text-faint);font-style:italic;margin-top:8px;line-height:1.5;border-top:1px solid var(--border-subtle);padding-top:8px;';
+    hintDiv.innerHTML = '<b>Come disegnare:</b><br>1. Clicca ✏ accanto alla fazione<br>2. Click sulla mappa per aggiungere vertici<br>3. Clicca <b>💾 Salva Zona</b> (o doppio-click / Shift+S) per chiudere<br>4. ESC per annullare<br><br><b>Tasto destro</b> su un poligono sulla mappa per eliminarlo.';
+    body.appendChild(hintDiv);
+  }
 }
 
 function renderMappa() {
   var wrap = document.createElement('div');
-  wrap.style.cssText = 'display:flex;flex-direction:column;min-height:100vh;';
+  wrap.className = 'mappa-page-shell';
+  wrap.style.cssText = 'display:flex;flex-direction:column;height:calc(100vh - 56px);overflow:hidden;';
 
   var header = document.createElement('header');
   header.className = 'border-b';
+  header.style.cssText = 'flex-shrink:0;';
   var hc = document.createElement('div');
   hc.className = 'container-main';
-  hc.style.cssText = 'padding-top:1.5rem;padding-bottom:1rem;';
+  hc.style.cssText = 'padding-top:0.85rem;padding-bottom:0.65rem;';
   hc.innerHTML =
-    '<div class="header-eyebrow mb-2"><span>Cartografia</span></div>' +
-    '<h1 class="header-title">Mappa del Mondo</h1>';
+    '<div class="header-eyebrow mb-1"><span>Cartografia</span></div>' +
+    '<h1 class="header-title" style="font-size:clamp(1.3rem,2.4vw,1.75rem);margin:0;">Mappa del Mondo</h1>';
   header.appendChild(hc);
   wrap.appendChild(header);
 
   var mappaWrap = document.createElement('div');
   mappaWrap.className = 'mappa-wrap';
-  mappaWrap.style.cssText = 'flex:1;position:relative;';
+  mappaWrap.style.cssText = 'flex:1;min-height:0;height:auto;position:relative;';
 
   var mapContainer = document.createElement('div');
   mapContainer.className = 'mappa-container';
-  mapContainer.style.cssText = 'flex:1;position:relative;height:calc(100vh - 130px);';
+  mapContainer.style.cssText = 'flex:1;position:relative;height:100%;min-height:0;';
 
   var mapDiv = document.createElement('div');
   mapDiv.id = 'leaflet-map';
@@ -23982,8 +24681,11 @@ function renderMappa() {
       }
       // Aggiorna testo pulsante carica
       addMapBtn.innerHTML = state.mappaUrl ? '✎ Cambia Immagine' : '🗺 Carica Immagine';
-      // Aggiorna pulsanti move/flag
+      // Aggiorna pulsanti move/flag e pannello fazioni
       _updateMappaMoveFlag(dmControls, mapDiv);
+      refreshMappaOverlays();
+      var opSel = document.querySelector('.mappa-overlay-panel.open');
+      if (opSel) _renderOverlayPanel(opSel, opSel.dataset.lk || OVERLAY_DEFS[0].key);
     };
     selectorWrap.appendChild(mapSelector);
     dmControls.appendChild(selectorWrap);
@@ -24182,28 +24884,29 @@ function renderMappa() {
     mapContainer.appendChild(dmControls);
   }
 
-  /* ---- OVERLAY PANEL (DM, slide da destra, dentro mapContainer) ---- */
-  if (isDM()) {
-    var overlayPanel = document.createElement('div');
-    overlayPanel.className = 'mappa-overlay-panel';
-    mapContainer.appendChild(overlayPanel);
-  }
+  /* ---- OVERLAY PANEL (visibile a tutti: Admin/DM = CRUD, PG = sola lettura) ---- */
+  var overlayPanel = document.createElement('div');
+  overlayPanel.className = 'mappa-overlay-panel';
+  mapContainer.appendChild(overlayPanel);
 
   /* ---- LAYER BAR (visibile a tutti, bottom-center della mappa) ---- */
   var layerBar = document.createElement('div');
   layerBar.className = 'mappa-layer-bar';
   OVERLAY_DEFS.forEach(function(def) {
     var btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'mappa-layer-btn' + (state.mappaLayerVisible === def.key ? ' active' : '');
     btn.dataset.lk = def.key;
     btn.textContent = def.icon + ' ' + def.label;
     btn.onclick = function() {
       if (state.mappaLayerVisible === def.key) {
         state.mappaLayerVisible = 'none';
-        layerBar.querySelectorAll('.mappa-layer-btn').forEach(function(b){ b.classList.remove('active'); });
+        layerBar.querySelectorAll('.mappa-layer-btn[data-lk]').forEach(function(b){ b.classList.remove('active'); });
+        var opClose = document.querySelector('.mappa-overlay-panel.open');
+        if (opClose) _renderOverlayPanel(opClose, opClose.dataset.lk || def.key);
       } else {
         state.mappaLayerVisible = def.key;
-        layerBar.querySelectorAll('.mappa-layer-btn').forEach(function(b){ b.classList.remove('active'); });
+        layerBar.querySelectorAll('.mappa-layer-btn[data-lk]').forEach(function(b){ b.classList.remove('active'); });
         btn.classList.add('active');
         /* se il panel overlay è aperto aggiornalo per il nuovo layer */
         var op = document.querySelector('.mappa-overlay-panel.open');
@@ -24213,6 +24916,15 @@ function renderMappa() {
     };
     layerBar.appendChild(btn);
   });
+
+  var fazioniBtn = document.createElement('button');
+  fazioniBtn.type = 'button';
+  fazioniBtn.className = 'mappa-layer-btn mappa-fazioni-panel-btn';
+  fazioniBtn.textContent = '📜 Fazioni';
+  fazioniBtn.title = isDM() ? 'Apri pannello Politica & Fazioni (modifica)' : 'Apri elenco Politica & Fazioni (sola lettura)';
+  fazioniBtn.onclick = function() { _toggleOverlayPanel(); };
+  layerBar.appendChild(fazioniBtn);
+
   mapContainer.appendChild(layerBar);
 
   /* ---- LEGENDA OVERLAY (top-right, visibile a tutti) ---- */
@@ -24313,13 +25025,14 @@ function renderMappa() {
 
 // Helper: aggiorna/crea i pulsanti Muovi/Flag nella toolbar DM
 function _updateMappaMoveFlag(dmControls, mapDiv) {
+  if (!dmControls) return;
   var oldMove = dmControls.querySelector('.mappa-btn-move');
   var oldFlag = dmControls.querySelector('.mappa-btn-flag');
   var oldOvBtn = dmControls.querySelector('.mappa-btn-overlay');
   if (oldMove) oldMove.remove();
   if (oldFlag) oldFlag.remove();
   if (oldOvBtn) oldOvBtn.remove();
-  if (!state.mappaUrl || state.mappaActiveId === 'world-map-ohara' || state.mappaActiveId === 'naruto-world-map') return;
+  if (!(state.mappaUrl || _isLondonTileMap(state.mappaActiveId)) || state.mappaActiveId === 'world-map-ohara' || state.mappaActiveId === 'naruto-world-map') return;
 
   var moveBtn = document.createElement('button');
   moveBtn.className = 'mappa-btn mappa-btn-move' + (state.mappaMode === 'move' ? ' active' : '');
@@ -24345,19 +25058,10 @@ function _updateMappaMoveFlag(dmControls, mapDiv) {
 
   var ovBtn = document.createElement('button');
   ovBtn.className = 'mappa-btn mappa-btn-overlay';
-  ovBtn.innerHTML = '⚑ Layer Overlay';
-  ovBtn.title = 'Gestisci fazioni e zone di influenza';
+  ovBtn.innerHTML = '⚑ Politica / Fazioni';
+  ovBtn.title = 'Gestisci fazioni politiche, associazioni e zone di influenza';
   ovBtn.onclick = function() {
-    var lk = (state.mappaLayerVisible !== 'none') ? state.mappaLayerVisible : OVERLAY_DEFS[0].key;
-    var panel = document.querySelector('.mappa-overlay-panel');
-    if (!panel) return;
-    if (panel.classList.contains('open') && panel.dataset.lk === lk) {
-      panel.classList.remove('open');
-    } else {
-      panel.dataset.lk = lk;
-      panel.classList.add('open');
-      _renderOverlayPanel(panel, lk);
-    }
+    _toggleOverlayPanel();
   };
   dmControls.appendChild(ovBtn);
 }
@@ -24982,10 +25686,6 @@ try {
     // Salva storia prima di chiudere/cambiare tab
     window.addEventListener('beforeunload', function() { storiaFlushSave(); });
     window.addEventListener('visibilitychange', function() { if (document.visibilityState === 'hidden') storiaFlushSave(); });
-
-    renderMenu();
-    aggiornaPannelloAvatar();
-    main.appendChild(renderGeneratore());
   });
 } catch (err) {
   console.error('[Mercante] Errore:', err);
@@ -26294,13 +26994,13 @@ function renderArchivio() {
   return wrap;
 }
 </script>
-<script src="restyle.js"></script>
-<script src="brancalonia.js"></script>
-<script src="sw5e.js"></script>
-<script src="baker_street.js"></script>
-<script src="pokemon.js"></script>
-  <script src="naruto.js"></script>
-  <script src="daggerheart.js"></script>
+<script src="restyle.js?v=rv3-20261217"></script>
+<script src="brancalonia.js?v=rv3-20261217"></script>
+<script src="sw5e.js?v=rv3-20261217"></script>
+<script src="baker_street.js?v=rv3-20261217"></script>
+<script src="pokemon.js?v=rv3-20261217"></script>
+<script src="naruto.js?v=rv3-20261217"></script>
+<script src="daggerheart.js?v=rv3-20261217"></script>
 </body>
 </html>
 

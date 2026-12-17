@@ -100,8 +100,14 @@ window.renderBakerStreetSheet = function(scheda) {
   titleSpan.textContent = 'BAKER STREET — INVESTIGATOR PROFILE';
   titleSpan.style.cssText = 'flex:1;text-align:center;font-family:Cinzel,serif;font-weight:700;color:#d4b070;letter-spacing:0.12em;font-size:13px;';
   nav.appendChild(titleSpan);
+  var _zoomSlot = document.createElement('span'); nav.appendChild(_zoomSlot);
 
-  if(!_dm) {
+  if(_dm) {
+    var dmBadge = document.createElement('span');
+    dmBadge.textContent = '⚔ Vista Master — sola lettura';
+    dmBadge.style.cssText = 'font-family:Cinzel,serif;font-size:10px;color:#c9a55c;background:rgba(201,165,92,0.12);border:1px solid rgba(201,165,92,0.35);border-radius:3px;padding:4px 10px;';
+    nav.appendChild(dmBadge);
+  } else {
     var lavToggle = document.createElement('button'); 
     lavToggle.innerHTML = '\uD83D\uDCDD Appunti Investigatore'; 
     lavToggle.style.cssText = 'background:#2980b9;color:#fff;border:none;border-radius:3px;padding:4px 10px;cursor:pointer;font-weight:bold;margin-right:10px;';
@@ -139,20 +145,13 @@ window.renderBakerStreetSheet = function(scheda) {
   }
   wrap.appendChild(nav);
 
+  var _vp = null;
+  scale = (window.state && window.state.schedaZoom) || 1;
   var scrollArea = document.createElement('div');
-  scrollArea.style.cssText = 'flex:1;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:center;padding:20px;gap:20px;';
-  
-  scrollArea.addEventListener('wheel', function(e) {
-    if(e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      var delta = e.deltaY > 0 ? -0.05 : 0.05;
-      scale = Math.max(0.3, Math.min(scale + delta, 3.0));
-      pagesWrap.style.transform = 'scale(' + scale + ')';
-    }
-  }, {passive:false});
+  scrollArea.style.cssText = 'flex:1;min-height:0;overflow-y:auto;overflow-x:auto;padding:20px;';
 
   var pagesWrap = document.createElement('div');
-  pagesWrap.style.cssText = 'display:flex;flex-direction:column;gap:30px;transform-origin:top center;transition:transform 0.1s ease-out;';
+  pagesWrap.style.cssText = 'display:flex;flex-direction:column;gap:30px;';
 
   function createField(fieldDef, pageIndex, pDiv) {
     var isCheckbox = fieldDef.type === 'checkbox';
@@ -312,7 +311,7 @@ window.renderBakerStreetSheet = function(scheda) {
       hint.style.cssText = 'color:rgba(0,0,0,0.4);text-align:center;font-size:18px;font-family:Cinzel,serif;font-weight:bold;pointer-events:none;display:'+(val?'none':'block')+';';
       
       var bRem = document.createElement('button'); bRem.innerHTML = '\u274C';
-      bRem.style.cssText = 'position:absolute;top:5px;right:5px;background:rgba(255,255,255,0.8);border:none;border-radius:50%;cursor:pointer;display:'+(val?'block':'none')+';font-size:10px;padding:3px;';
+      bRem.style.cssText = 'position:absolute;top:5px;right:5px;background:rgba(255,255,255,0.8);border:none;border-radius:50%;cursor:pointer;display:'+(val && !_dm ? 'block' : 'none')+';font-size:10px;padding:3px;';
       
       el.appendChild(aIm); el.appendChild(hint); el.appendChild(bRem);
       
@@ -376,7 +375,7 @@ window.renderBakerStreetSheet = function(scheda) {
 
     // Riga principale: Scheda a sinistra + Colonna laterale (Abilità sopra, Inventario sotto)
     var sheetRow = document.createElement('div');
-    sheetRow.style.cssText = 'display:flex;flex-direction:row;align-items:stretch;justify-content:center;gap:24px;width:100%;';
+    sheetRow.style.cssText = 'display:flex;flex-direction:row;align-items:stretch;justify-content:flex-start;gap:24px;width:max-content;';
 
     var pDiv = document.createElement('div');
     pDiv.style.cssText = 'width:920px;flex-shrink:0;aspect-ratio:663/856;background:url(schede/baker_street_p1.png) center/contain no-repeat;position:relative;box-shadow:0 0 15px rgba(0,0,0,0.5);background-color:#fff;';
@@ -483,7 +482,7 @@ window.renderBakerStreetSheet = function(scheda) {
     // ==================== SEZIONE STORIA DEL PERSONAGGIO (SOTTO LA SCHEDA) ====================
     if (!_editMode) {
       var hw = document.createElement('div');
-      hw.style.cssText = 'width:1324px;max-width:100%;background:#f3efe6;border:4px solid #3b3228;border-radius:8px;padding:30px;margin-top:10px;box-shadow:0 0 15px rgba(0,0,0,0.5);font-family:"Cinzel",serif;box-sizing:border-box;';
+      hw.style.cssText = 'width:1324px;background:#f3efe6;border:4px solid #3b3228;border-radius:8px;padding:30px;margin-top:10px;box-shadow:0 0 15px rgba(0,0,0,0.5);font-family:"Cinzel",serif;box-sizing:border-box;';
       var ht = document.createElement('h2');
       ht.textContent = 'Storia del Personaggio';
       ht.style.cssText = 'color:#2b231d;font-weight:900;margin:0 0 15px 0;border-bottom:3px solid #7a2e2e;padding-bottom:10px;text-transform:uppercase;font-size:24px;';
@@ -501,10 +500,28 @@ window.renderBakerStreetSheet = function(scheda) {
       hw.appendChild(ha);
       pagesWrap.appendChild(hw);
     }
+    if (_vp) _vp.refresh();
   }
 
   renderPages();
   scrollArea.appendChild(pagesWrap);
+  if (window.setupSheetViewport) {
+    _vp = window.setupSheetViewport({
+      scrollArea: scrollArea,
+      pagesWrap: pagesWrap,
+      initialScale: scale,
+      minScale: 0.35,
+      maxScale: 3.0,
+      step: 0.1,
+      onScaleChange: function(z) {
+        scale = z;
+        if (window.state) window.state.schedaZoom = z;
+      }
+    });
+    if (window.buildSheetZoomControls && _zoomSlot) {
+      _zoomSlot.replaceWith(window.buildSheetZoomControls(_vp));
+    }
+  }
   wrap.appendChild(scrollArea);
   
   syncDashboard(); 
