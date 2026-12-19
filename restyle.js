@@ -820,6 +820,8 @@
   var CAL_STATUS = { in_corso: 'In corso', prenotata: 'Prenotata', conclusa: 'Conclusa' };
   var CAL_TL_PX = 28;        /* pixel per sessione sulla timeline */
   var CAL_TL_PAD = 10;       /* padding orizzontale interno della corsia */
+  var CAL_TL_BAR_MIN = 250;  /* larghezza minima visiva di una barra (allineata a .rs-tl-bar min-width) */
+  var CAL_TL_BAR_COMPACT = 300; /* sotto questa larghezza la barra usa il layout compatto */
   var CAL_TL_MAX_OFFSET = 999;
   var _cal = {
     campaigns: {},
@@ -1569,18 +1571,22 @@
     var planned = calPlanned(c), done = calDone(c), pct = calPct(c);
     var offset = calStartOffset(c);
     var color = c.color || CAL_COLORS[0];
-    var barW = Math.max(140, planned * CAL_TL_PX);
+    var barW = Math.max(CAL_TL_BAR_MIN, planned * CAL_TL_PX);
+    var statusLabel = CAL_STATUS[calNormStatus(c.status)];
     var bar = h('div', {
-      class: 'rs-tl-bar' + (D ? ' is-draggable' : ''),
+      class: 'rs-tl-bar' + (barW < CAL_TL_BAR_COMPACT ? ' is-compact' : '') + (D ? ' is-draggable' : ''),
       style: 'width:' + barW + 'px;left:' + (CAL_TL_PAD + offset * CAL_TL_PX) + 'px;'
     });
     bar.setAttribute('data-start-offset', String(offset));
-    if (D) bar.title = 'Trascina orizzontalmente per spostare (snap a sessione)';
+    var barTip = (c.title || 'Senza titolo') + ' · ' + statusLabel + ' · ' + done + '/' + planned + ' sessioni';
+    if (offset > 0) barTip += ' · inizio +' + offset + ' sess.';
+    if (D) barTip += ' · Trascina orizzontalmente per spostare (snap a sessione)';
+    bar.title = barTip;
     bar.style.setProperty('--camp-color', color);
     bar.appendChild(calLogoEl(c, 'sz-tl'));
     var body = h('div', { class: 'rs-tl-bar-body' });
     var top = h('div', { class: 'rs-tl-bar-top' });
-    top.appendChild(h('div', { class: 'rs-tl-bar-title', text: c.title || 'Senza titolo', title: c.title || '' }));
+    top.appendChild(h('div', { class: 'rs-tl-bar-title', text: c.title || 'Senza titolo', title: (c.title || 'Senza titolo') + ' · ' + statusLabel }));
     top.appendChild(calBadgeStatus(c.status));
     body.appendChild(top);
     var meta = h('div', { class: 'rs-tl-bar-meta' });
@@ -1620,9 +1626,9 @@
     var maxSess = 1;
     arr.forEach(function (c) { maxSess = Math.max(maxSess, calStartOffset(c) + calPlanned(c)); });
     var lanes = ['principale', 'secondaria'];
-    var trackW = Math.max(140, CAL_TL_PAD * 2 + maxSess * CAL_TL_PX);
+    var trackW = Math.max(CAL_TL_BAR_MIN, CAL_TL_PAD * 2 + maxSess * CAL_TL_PX);
     arr.forEach(function (c) {
-      var end = CAL_TL_PAD + calStartOffset(c) * CAL_TL_PX + Math.max(140, calPlanned(c) * CAL_TL_PX) + CAL_TL_PAD;
+      var end = CAL_TL_PAD + calStartOffset(c) * CAL_TL_PX + Math.max(CAL_TL_BAR_MIN, calPlanned(c) * CAL_TL_PX) + CAL_TL_PAD;
       if (end > trackW) trackW = end;
     });
 
