@@ -2686,51 +2686,86 @@ window._daggerheartDefault = function(id) {
 
 window.renderDaggerheartSheet = function(scheda) {
   var _dm = window.state ? window.state.schedePGViewMode : false;
-  scheda.daggerheart_data = scheda.daggerheart_data || {};
+  if (!scheda || typeof scheda !== 'object') {
+    scheda = (typeof window._daggerheartDefault === 'function')
+      ? window._daggerheartDefault('')
+      : { id: '', schedaTipo: 'daggerheart', nome: '', nomePersonaggio: '', classelivello: '', avatar: '', aspettoImg: '', daggerheart_data: {} };
+  }
+  if (!scheda.daggerheart_data || typeof scheda.daggerheart_data !== 'object' || Array.isArray(scheda.daggerheart_data)) {
+    /* Fallback per schede legacy: eventuali campi pN_* salvati alla radice vengono spostati in daggerheart_data */
+    var _dhFlat = {};
+    Object.keys(scheda).forEach(function(k) {
+      if (/^p\d+_/.test(k)) { _dhFlat[k] = scheda[k]; delete scheda[k]; }
+    });
+    scheda.daggerheart_data = _dhFlat;
+  }
+  scheda.schedaTipo = 'daggerheart';
   var _editMode = false;
   var scale = 1;
   var currentPage = 0; // 0..6 = singola pagina, -1 = tutte le pagine impilate
 
   var PAGE_COUNT = 7;
   var layout = null;
-  var localLayout = localStorage.getItem('sium_daggerheart_layout');
+  function _dhReadLayout() {
+    try {
+      return (typeof localStorage !== 'undefined' && localStorage) ? localStorage.getItem('sium_daggerheart_layout') : null;
+    } catch (e) { return null; }
+  }
+  function _dhWriteLayout(v) {
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) localStorage.setItem('sium_daggerheart_layout', v);
+    } catch (e) {}
+  }
+  function _dhClone(v) {
+    try { return JSON.parse(JSON.stringify(v)); } catch (e) { return []; }
+  }
+  var localLayout = _dhReadLayout();
   if (localLayout) {
     try { layout = JSON.parse(localLayout); } catch(e) { layout = null; }
   }
   if (!layout || !Array.isArray(layout) || layout.length !== PAGE_COUNT) {
-    layout = JSON.parse(JSON.stringify(window.DAGGERHEART_NATIVE));
+    layout = _dhClone(window.DAGGERHEART_NATIVE || []);
+    if (!Array.isArray(layout) || layout.length !== PAGE_COUNT) layout = [];
+    for (var _pi0 = 0; _pi0 < PAGE_COUNT; _pi0++) {
+      if (!Array.isArray(layout[_pi0])) layout[_pi0] = [];
+    }
   } else {
     for (var pi = 0; pi < PAGE_COUNT; pi++) {
       if (!Array.isArray(layout[pi]) || layout[pi].length === 0) {
-        layout[pi] = JSON.parse(JSON.stringify(window.DAGGERHEART_NATIVE[pi] || []));
+        layout[pi] = _dhClone((window.DAGGERHEART_NATIVE || [])[pi] || []);
       }
     }
   }
 
   if (window._db) {
-    window._db.ref('state/config/daggerheart_layout').once('value', function(s) {
-      var remoteLayout = s.val();
-      if (remoteLayout && Array.isArray(remoteLayout) && remoteLayout.length === PAGE_COUNT) {
-        var nonEmpty = remoteLayout.every(function(arr) { return Array.isArray(arr) && arr.length > 0; });
-        if (nonEmpty && JSON.stringify(remoteLayout) !== JSON.stringify(layout)) {
-          layout = remoteLayout;
-          localStorage.setItem('sium_daggerheart_layout', JSON.stringify(layout));
-          renderPages();
+    try {
+      window._db.ref('state/config/daggerheart_layout').once('value', function(s) {
+        var remoteLayout = s.val();
+        if (remoteLayout && Array.isArray(remoteLayout) && remoteLayout.length === PAGE_COUNT) {
+          var nonEmpty = remoteLayout.every(function(arr) { return Array.isArray(arr) && arr.length > 0; });
+          if (nonEmpty && JSON.stringify(remoteLayout) !== JSON.stringify(layout)) {
+            layout = remoteLayout;
+            _dhWriteLayout(JSON.stringify(layout));
+            renderPages();
+          }
         }
-      }
-    });
+      }, function () {});
+    } catch (e) {}
   }
 
   function saveLayout() {
-    localStorage.setItem('sium_daggerheart_layout', JSON.stringify(layout));
+    _dhWriteLayout(JSON.stringify(layout));
     if (window._db) {
-      window._db.ref('state/config/daggerheart_layout').set(layout);
+      try {
+        var _lp = window._db.ref('state/config/daggerheart_layout').set(layout);
+        if (_lp && typeof _lp.catch === 'function') _lp.catch(function () {});
+      } catch (e) {}
     }
   }
 
   function syncDashboard() {
     var d = scheda.daggerheart_data || {};
-    var nm = (d.p1_nome || '').trim();
+    var nm = String(d.p1_nome == null ? '' : d.p1_nome).trim();
     if (!nm && layout[0]) {
       var bestField = null;
       var minDist = 9999;
@@ -3337,7 +3372,7 @@ window.renderDaggerheartSheet = function(scheda) {
         resetBtn.onclick = function() {
           if (!confirm('Ripristinare la posizione originale dei campi nativi di Pagina ' + (pageIdx + 1) + '? (I campi personalizzati aggiunti verranno mantenuti)')) return;
           var customs = (layout[pageIdx] || []).filter(function(f) { return !f.native; });
-          layout[pageIdx] = JSON.parse(JSON.stringify(window.DAGGERHEART_NATIVE[pageIdx] || [])).concat(customs);
+          layout[pageIdx] = _dhClone((window.DAGGERHEART_NATIVE || [])[pageIdx] || []).concat(customs);
           saveLayout();
           renderPages();
         };

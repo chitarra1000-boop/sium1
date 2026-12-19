@@ -6637,13 +6637,53 @@ function _schedaFix(raw) {
   return out;
 }
 var _schedaSaveTimer=null;
-function _schedaUserKey() {
-  if (!state.currentUser || !state.currentUser.username) return '';
-  var u = state.currentUser.username;
-  if (u === 'Matteo' || u === 'Matteo1') return 'Matteo1';
-  if (u === 'Enri1') return 'Enrico';
-  if (u === 'Luca1') return 'Luca';
+var _schedaResolvedKey='';
+var _schedaResolvedFor='';
+var _schedaLoadInFlight=false;
+var _schedaLoadQueue=[];
+function _schedaUserName() {
+  return (state.currentUser && state.currentUser.username) ? String(state.currentUser.username).trim() : '';
+}
+function _schedaUserKey(username) {
+  var u = username != null ? String(username).trim() : _schedaUserName();
+  if (!u) return '';
+  if (username == null && _schedaResolvedKey && _schedaResolvedFor === u) return _schedaResolvedKey;
+  var low = u.toLowerCase();
+  if (low === 'matteo' || low === 'matteo1') return 'Matteo1';
+  if (low === 'enri1' || low === 'enrico') return 'Enrico';
+  if (low === 'luca1' || low === 'luca') return 'Luca';
   return u;
+}
+function _schedaReadLocalBackup() {
+  try {
+    var raw = localStorage.getItem('mercante_schedePG_backup');
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+function _schedaFindUserNode(all, username) {
+  if (!all || typeof all !== 'object' || !username) return null;
+  var low = String(username).trim().toLowerCase();
+  var alias = String(_schedaUserKey(username)).toLowerCase();
+  var variants = [low, alias];
+  if (low === 'matteo' || low === 'matteo1' || alias === 'matteo1') variants.push('matteo1', 'matteo');
+  if (low === 'enri1' || low === 'enrico' || alias === 'enrico') variants.push('enrico', 'enri1');
+  if (low === 'luca1' || low === 'luca' || alias === 'luca') variants.push('luca', 'luca1');
+  var userKeys = Object.keys(all).filter(function (k) {
+    return k !== '_v2' && k !== 'chars' && k !== 'companions';
+  });
+  function pick(match) {
+    var ks = userKeys.filter(function (k) { return match(k.toLowerCase()); });
+    ks.sort();
+    for (var i = 0; i < ks.length; i++) {
+      if (all[ks[i]] && typeof all[ks[i]] === 'object') return ks[i];
+    }
+    return '';
+  }
+  var k = pick(function (x) { return x === low; }) ||
+          pick(function (x) { return x === alias; }) ||
+          pick(function (x) { return variants.indexOf(x) !== -1; });
+  if (!k) return null;
+  return { key: k, raw: all[k] };
 }
 function fbSaveScheda(immediate) {
       if (state.schedePGViewMode) return;
@@ -6667,27 +6707,81 @@ function fbSaveScheda(immediate) {
       else _schedaSaveTimer=setTimeout(doSave,600);
     }
 function fbLoadSchede(cb) {
-  if(!_db||!state.currentUser){state.schedeList=[];state.companions={};state.schedaLoaded=true;if(cb)cb();return;}
-  var _ukey=_schedaUserKey();
-  _db.ref('schedePG/'+_ukey).once('value',function(snap){
-    var raw=snap.val();
-    if(!raw){state.schedeList=[];state.companions={};state.schedaLoaded=true;if(cb)cb();return;}
-    if(raw._v2){
-      var chars=raw.chars||{};
-      state.schedeList=Object.keys(chars).map(function(k){return _prepareSchedaForOpen(chars[k], k);});
-      state.companions=raw.companions||{};
-      state.schedaLoaded=true;if(cb)cb();
-    } else {
-      var newId='c'+Date.now();
-      var oldFix=_prepareSchedaForOpen(raw, newId);
-      var toStore = JSON.parse(JSON.stringify(oldFix)); delete toStore.id;
-      var upd={_v2:true};upd['chars/'+newId]=toStore;
-      _db.ref('schedePG/'+_ukey).update(upd,function(){
-        state.schedeList=[oldFix];
-        state.companions={};state.schedaLoaded=true;if(cb)cb();
-      });
+  if (cb) _schedaLoadQueue.push(cb);
+  var uname = _schedaUserName();
+  function flush() {
+    _schedaLoadInFlight = false;
+    var q = _schedaLoadQueue.slice();
+    _schedaLoadQueue = [];
+    q.forEach(function (fn) { try { if (typeof fn === 'function') fn(); } catch (e) { console.warn('[schede] callback:', e); } });
+  }
+  function loadEmpty() {
+    state.schedeList = []; state.companions = {}; state.schedaLoaded = true; flush();
+  }
+  function applyRaw(raw, ukey) {
+    if (!raw || typeof raw !== 'object') { loadEmpty(); return; }
+    if (uname) { _schedaResolvedKey = ukey; _schedaResolvedFor = uname; }
+    if (raw._v2 || (raw.chars && typeof raw.chars === 'object')) {
+      var chars = raw.chars || {};
+      state.schedeList = Object.keys(chars).map(function (k) { return _prepareSchedaForOpen(chars[k], k); });
+      state.companions = raw.companions || {};
+      state.schedaLoaded = true; flush();
+      return;
     }
-  });
+    var newId = 'c' + Date.now();
+    var oldFix = _prepareSchedaForOpen(raw, newId);
+    var toStore = JSON.parse(JSON.stringify(oldFix)); delete toStore.id;
+    var upd = { _v2: true }; upd['chars/' + newId] = toStore;
+    function finishLegacy() {
+      state.schedeList = [oldFix];
+      state.companions = {}; state.schedaLoaded = true; flush();
+    }
+    try {
+      _db.ref('schedePG/' + ukey).update(upd, function (err) {
+        if (err) console.warn('[schede] migrazione v2 non salvata:', err);
+        finishLegacy();
+      });
+    } catch (e) { finishLegacy(); }
+  }
+  function applyFromFallback() {
+    var cand = _schedaFindUserNode(state.schedePGAll, uname);
+    if (!cand) cand = _schedaFindUserNode(_schedaReadLocalBackup(), uname);
+    if (!cand) return false;
+    applyRaw(cand.raw, cand.key);
+    return true;
+  }
+  if (!state.currentUser) { state.schedeList = []; state.companions = {}; state.schedaLoaded = true; flush(); return; }
+  if (_schedaLoadInFlight) return;
+  _schedaLoadInFlight = true;
+  if (!_db) {
+    if (!applyFromFallback()) loadEmpty();
+    return;
+  }
+  var _ukey = _schedaUserKey();
+  try {
+    _db.ref('schedePG/' + _ukey).once('value', function (snap) {
+      var raw = snap.val();
+      if (raw && typeof raw === 'object') { applyRaw(raw, _ukey); return; }
+      /* Chiave non trovata (es. differenza maiuscole/minuscole o alias): cerca tra i dati già noti o nel backup locale */
+      if (applyFromFallback()) return;
+      /* Ultimo tentativo: lettura unica dell'intero nodo per risolvere la chiave corretta */
+      if (_db) {
+        try {
+          _db.ref('schedePG').once('value', function (allSnap) {
+            var cand = _schedaFindUserNode(allSnap.val(), uname);
+            if (cand) { applyRaw(cand.raw, cand.key); return; }
+            loadEmpty();
+          }, function () { loadEmpty(); });
+        } catch (e) { loadEmpty(); }
+      } else loadEmpty();
+    }, function (err) {
+      console.warn('[schede] lettura Firebase fallita, provo fallback locale:', err);
+      if (!applyFromFallback()) loadEmpty();
+    });
+  } catch (e) {
+    console.warn('[schede] errore caricamento:', e);
+    if (!applyFromFallback()) loadEmpty();
+  }
 }
 function fbSaveCompanion(charId,comp) {
   if (state.schedePGViewMode) return;
@@ -18854,6 +18948,33 @@ function renderScheda() {
   if(!state.schedePGViewMode && state.companionShowForm&&state.companionEditingCharId===state.schedaAttivaId) return _renderCompanionForm(state.schedaAttivaId);
   if(state.schedaAttivaId===null) return _renderSchedaList();
 
+  /* Guardia: se c'è un id scheda attivo ma state.scheda è vuoto/mancante, recupera la scheda prima di renderizzare */
+  if(!state.scheda || typeof state.scheda !== 'object' || Object.keys(state.scheda).length === 0) {
+    var _recovered = null;
+    if (state.schedePGViewMode && state.schedePGOpenChar && state.schedePGOpenChar.char) {
+      _recovered = _prepareSchedaForOpen(state.schedePGOpenChar.char, state.schedePGOpenChar.charId || state.schedaAttivaId);
+    } else if (Array.isArray(state.schedeList)) {
+      for (var _si = 0; _si < state.schedeList.length; _si++) {
+        if (state.schedeList[_si] && state.schedeList[_si].id === state.schedaAttivaId) {
+          _recovered = _prepareSchedaForOpen(state.schedeList[_si], state.schedaAttivaId);
+          break;
+        }
+      }
+    }
+    if (_recovered) {
+      state.scheda = _recovered;
+    } else {
+      console.warn('[schede] scheda attiva non trovata:', state.schedaAttivaId);
+      if (state.schedePGViewMode) {
+        state.schedePGViewMode = false; state.schedePGOpenChar = null; state.schedaAttivaId = null;
+        state.scheda = {}; state.companions = {};
+        return renderSchedePG();
+      }
+      state.schedaAttivaId = null; state.scheda = {};
+      return _renderSchedaList();
+    }
+  }
+
   /* Routing per schede alternative (tutti i 9 sistemi, senza fallback errati su D&D 5e) */
   var _sTipo = _resolveSchedaTipo(state.scheda);
   state.scheda.schedaTipo = _sTipo;
@@ -18868,7 +18989,20 @@ function renderScheda() {
   if (_extRoutes[_sTipo]) {
     var _rt = _extRoutes[_sTipo];
     if (typeof window[_rt.fn] === 'function') {
-      return window[_rt.fn](state.scheda);
+      try {
+        return window[_rt.fn](state.scheda);
+      } catch (_sheetErr) {
+        console.error('[schede] errore render ' + _sTipo + ':', _sheetErr);
+        var _errWrap = document.createElement('div');
+        _errWrap.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;min-height:60vh;background:#1e2026;padding:2rem;';
+        _errWrap.innerHTML = '<div style="background:#262932;border:1px solid #c9a55c;padding:1.5rem 2rem;border-radius:8px;text-align:center;color:#f0e4cc;font-family:Arial,sans-serif;max-width:520px;">' +
+          '<div style="font-size:16px;font-weight:700;margin-bottom:0.6rem;">Impossibile visualizzare la scheda ' + _schedaSystemLabel(_sTipo) + '</div>' +
+          '<div style="font-size:12px;color:#c9c2b4;margin-bottom:1rem;word-break:break-word;">' + escapeHtml(String((_sheetErr && _sheetErr.message) || _sheetErr || 'Errore sconosciuto')) + '</div>' +
+          '<button id="rs-sheet-retry" style="background:#8b6f3f;border:1px solid #c9a55c;color:#f0e4cc;border-radius:3px;padding:0.4rem 1rem;cursor:pointer;font-family:Cinzel,serif;">Riprova</button></div>';
+        var _retryBtn = _errWrap.querySelector('#rs-sheet-retry');
+        if (_retryBtn) _retryBtn.onclick = function () { if (window.renderMain) window.renderMain(); };
+        return _errWrap;
+      }
     }
     var _modWait = document.createElement('div');
     _modWait.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;min-height:60vh;background:#1e2026;padding:2rem;';

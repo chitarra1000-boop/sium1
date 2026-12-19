@@ -807,10 +807,9 @@ html, body { font-family: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system
 }
 
 .rs-tl-track {
-  display: flex;
-  align-items: stretch;
-  gap: 10px;
-  min-height: 86px;
+  position: relative;
+  display: block;
+  min-height: 92px;
   padding: 7px 10px;
   border-radius: 15px;
   background: rgba(255, 255, 255, 0.02);
@@ -824,6 +823,7 @@ html, body { font-family: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  min-height: 76px;
   padding: 0 1rem;
   font-size: 13px;
   color: var(--text-faint);
@@ -832,7 +832,8 @@ html, body { font-family: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system
 
 .rs-tl-bar {
   --camp-color: #D4AF37;
-  position: relative;
+  position: absolute;
+  top: 7px;
   display: flex;
   align-items: center;
   gap: 0.78rem;
@@ -864,6 +865,21 @@ html, body { font-family: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system
   bottom: 0;
   width: 4px;
   background: var(--camp-color);
+}
+.rs-tl-bar.is-draggable {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rs-tl-bar.is-draggable.is-dragging {
+  cursor: grabbing;
+  transition: none;
+  z-index: 6;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.4);
+}
+.rs-tl-bar.is-draggable.is-dragging:hover {
+  transform: none;
 }
 .rs-tl-bar:hover {
   transform: translateY(-2px);

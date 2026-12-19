@@ -818,6 +818,9 @@
   var CAL_COLORS = ['#D4AF37', '#5B9BD5', '#C96A5B', '#6FA86F', '#9A6FD1', '#D08A3E'];
   var CAL_LANES = { principale: 'Principale', secondaria: 'Secondaria' };
   var CAL_STATUS = { in_corso: 'In corso', prenotata: 'Prenotata', conclusa: 'Conclusa' };
+  var CAL_TL_PX = 28;        /* pixel per sessione sulla timeline */
+  var CAL_TL_PAD = 10;       /* padding orizzontale interno della corsia */
+  var CAL_TL_MAX_OFFSET = 999;
   var _cal = {
     campaigns: {},
     sessions: {},
@@ -850,6 +853,14 @@
     var n = parseInt(c && c.sessionsPlanned, 10);
     if (!isFinite(n) || n < 1) n = 1;
     return Math.min(n, 999);
+  }
+  function calClampOffset(v) {
+    var n = parseInt(v, 10);
+    if (!isFinite(n) || n < 0) n = 0;
+    return Math.min(n, CAL_TL_MAX_OFFSET);
+  }
+  function calStartOffset(c) {
+    return calClampOffset(c && c.startOffset);
   }
   function calDone(c) {
     var n = parseInt(c && c.sessionsDone, 10);
@@ -1092,6 +1103,14 @@
     var next = calNormLane(target.lane) === 'principale' ? 'secondaria' : 'principale';
     _db.ref('calendar/campaigns/' + id).update({ lane: next, order: Date.now(), updatedAt: Date.now() });
   }
+  function calSetCampaignStartOffset(id, offset) {
+    if (!dm()) return;
+    if (!_db || !id || !_cal.campaigns[id]) return;
+    var n = calClampOffset(offset);
+    _cal.campaigns[id].startOffset = n;
+    _db.ref('calendar/campaigns/' + id).update({ startOffset: n, updatedAt: Date.now() });
+    calRefreshUI();
+  }
   function calSaveSession(id, data) {
     if (!dm()) return;
     if (!_db) return;
@@ -1131,6 +1150,7 @@
     var coMasterIn = h('input', { class: 'rs-in', type: 'text', maxlength: '60', placeholder: 'Co-Master (opzionale)', value: (existing && existing.coMaster) || '' });
     var plannedIn = h('input', { class: 'rs-in', type: 'number', min: '1', max: '999', step: '1', value: String(existing && existing.sessionsPlanned != null ? existing.sessionsPlanned : 1) });
     var doneIn = h('input', { class: 'rs-in', type: 'number', min: '0', max: '999', step: '1', value: String(existing && existing.sessionsDone != null ? existing.sessionsDone : 0) });
+    var offsetIn = h('input', { class: 'rs-in', type: 'number', min: '0', max: String(CAL_TL_MAX_OFFSET), step: '1', title: '0 = inizio timeline; 1 unità = 1 sessione (28 px)', value: String(calStartOffset(existing || {})) });
     var descIn = h('textarea', { class: 'rs-ta', placeholder: 'Presentazione della campagna, ambientazione, sinossi, link utili...' });
     descIn.value = (existing && existing.description) || '';
 
@@ -1198,6 +1218,7 @@
     grid.appendChild(calField('Co-Master (opzionale)', coMasterIn));
     grid.appendChild(calField('Sessioni pianificate', plannedIn));
     grid.appendChild(calField('Sessioni completate', doneIn));
+    grid.appendChild(calField('Inizio su timeline (sessione)', offsetIn));
     grid.appendChild(calField('Colore campagna', swatchesWrap, true));
     grid.appendChild(calField('Logo campagna', picker, true));
     grid.appendChild(calField('Presentazione', descIn, true));
@@ -1233,6 +1254,7 @@
         coMaster: coMasterIn.value.trim(),
         sessionsPlanned: planned,
         sessionsDone: done,
+        startOffset: calClampOffset(offsetIn.value),
         color: colorVal,
         logo: stateLogo || null,
         description: descIn.value.trim(),
@@ -1437,11 +1459,123 @@
   }
 
   /* ----- timeline a 2 corsie ----- */
+  function calAttachTimelineDrag(bar, c) {
+    if (!dm()) return;
+    var startOffset = calStartOffset(c);
+    var dragging = false, moved = false, startX = 0, curOffset = startOffset, pointerId = null;
+    function leftPx(o) { return CAL_TL_PAD + o * CAL_TL_PX; }
+    function begin(x, ev) {
+      if (ev && ev.button != null && ev.button !== 0) return;
+      dragging = true; moved = false; startX = x; curOffset = startOffset;
+      bar.classList.add('is-dragging');
+    }
+    function update(x) {
+      if (!dragging) return;
+      var dx = x - startX;
+      if (Math.abs(dx) > 3) moved = true;
+      var snapped = calClampOffset(Math.round(startOffset + dx / CAL_TL_PX));
+      if (snapped !== curOffset) {
+        curOffset = snapped;
+        bar.style.left = leftPx(curOffset) + 'px';
+      }
+    }
+    function finish(cancelled) {
+      if (!dragging) return;
+      dragging = false;
+      bar.classList.remove('is-dragging');
+      if (!cancelled && moved && curOffset !== startOffset) {
+        calSetCampaignStartOffset(c.id, curOffset);
+      } else {
+        bar.style.left = leftPx(startOffset) + 'px';
+      }
+      if (moved && !cancelled) {
+        bar._rsJustDragged = true;
+        setTimeout(function () { bar._rsJustDragged = false; }, 120);
+      }
+    }
+    function ignoreTarget(t) {
+      return !!(t && t.closest && t.closest('button, a, input, select, textarea'));
+    }
+    if (window.PointerEvent) {
+      bar.addEventListener('pointerdown', function (e) {
+        if (ignoreTarget(e.target)) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        pointerId = e.pointerId;
+        begin(e.clientX, e);
+        try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+      bar.addEventListener('pointermove', function (e) {
+        if (!dragging || (pointerId !== null && e.pointerId !== pointerId)) return;
+        update(e.clientX);
+      });
+      var endPointer = function (e) {
+        if (pointerId !== null && e && e.pointerId !== pointerId) return;
+        pointerId = null;
+        finish(false);
+      };
+      bar.addEventListener('pointerup', endPointer);
+      bar.addEventListener('pointercancel', function () {
+        pointerId = null;
+        finish(true);
+      });
+    } else {
+      var onMouseMove = function (e) { update(e.clientX); };
+      var onMouseUp = function () {
+        document.removeEventListener('mousemove', onMouseMove);
+        document.removeEventListener('mouseup', onMouseUp);
+        finish(false);
+      };
+      bar.addEventListener('mousedown', function (e) {
+        if (ignoreTarget(e.target)) return;
+        if (e.button !== 0) return;
+        begin(e.clientX, e);
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+        e.preventDefault();
+      });
+      var touchId = null;
+      bar.addEventListener('touchstart', function (e) {
+        if (ignoreTarget(e.target)) return;
+        var t = e.touches && e.touches[0];
+        if (!t) return;
+        touchId = t.identifier;
+        begin(t.clientX, null);
+      }, { passive: true });
+      bar.addEventListener('touchmove', function (e) {
+        if (!dragging) return;
+        for (var i = 0; i < e.touches.length; i++) {
+          if (e.touches[i].identifier === touchId) {
+            if (e.cancelable) e.preventDefault();
+            update(e.touches[i].clientX);
+            return;
+          }
+        }
+      }, { passive: false });
+      var onTouchEnd = function (e) {
+        if (!dragging) return;
+        for (var i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === touchId) {
+            touchId = null;
+            finish(false);
+            return;
+          }
+        }
+      };
+      bar.addEventListener('touchend', onTouchEnd);
+      bar.addEventListener('touchcancel', function () { touchId = null; finish(true); });
+    }
+  }
   function calTimelineBar(c, D) {
     var planned = calPlanned(c), done = calDone(c), pct = calPct(c);
+    var offset = calStartOffset(c);
     var color = c.color || CAL_COLORS[0];
-    var barW = Math.max(140, planned * 28);
-    var bar = h('div', { class: 'rs-tl-bar', style: 'width:' + barW + 'px;' });
+    var barW = Math.max(140, planned * CAL_TL_PX);
+    var bar = h('div', {
+      class: 'rs-tl-bar' + (D ? ' is-draggable' : ''),
+      style: 'width:' + barW + 'px;left:' + (CAL_TL_PAD + offset * CAL_TL_PX) + 'px;'
+    });
+    bar.setAttribute('data-start-offset', String(offset));
+    if (D) bar.title = 'Trascina orizzontalmente per spostare (snap a sessione)';
     bar.style.setProperty('--camp-color', color);
     bar.appendChild(calLogoEl(c, 'sz-tl'));
     var body = h('div', { class: 'rs-tl-bar-body' });
@@ -1453,6 +1587,7 @@
     var masterTxt = (c.master || 'Master non indicato') + (c.coMaster ? ' + Co-Master: ' + c.coMaster : '');
     meta.appendChild(h('span', { text: '🧙 ' + masterTxt }));
     meta.appendChild(h('span', { text: '🎲 ' + done + '/' + planned + ' sessioni' }));
+    if (offset > 0) meta.appendChild(h('span', { text: '↔ +' + offset + ' sess.' }));
     body.appendChild(meta);
     bar.appendChild(body);
     var prog = h('div', { class: 'rs-tl-prog' });
@@ -1461,26 +1596,34 @@
     bar.appendChild(prog);
     if (D) {
       var acts = h('div', { class: 'rs-tl-actions' });
-      acts.appendChild(calBtn('←', 'Riordina a sinistra', function () { calSwapCampaignOrder(c.id, -1); }, 'rs-icon-btn', true));
-      acts.appendChild(calBtn('→', 'Riordina a destra', function () { calSwapCampaignOrder(c.id, 1); }, 'rs-icon-btn', true));
+      acts.appendChild(calBtn('←', 'Sposta indietro di 1 sessione', function () { calSetCampaignStartOffset(c.id, offset - 1); }, 'rs-icon-btn', true));
+      acts.appendChild(calBtn('→', 'Sposta avanti di 1 sessione', function () { calSetCampaignStartOffset(c.id, offset + 1); }, 'rs-icon-btn', true));
       acts.appendChild(calBtn('⇅', 'Cambia linea', function () { calToggleCampaignLane(c.id); }, 'rs-icon-btn', true));
       acts.appendChild(calBtn('✎', 'Modifica campagna', function () { calOpenCampaignModal(c); }, 'rs-icon-btn', true));
       bar.appendChild(acts);
+      calAttachTimelineDrag(bar, c);
     }
-    bar.addEventListener('click', function () { calOpenPresentation(c); });
+    bar.addEventListener('click', function (e) {
+      if (bar._rsJustDragged) {
+        bar._rsJustDragged = false;
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        return;
+      }
+      calOpenPresentation(c);
+    });
     return bar;
   }
   function calRenderTimeline(D) {
-    var arr = calCampaignsArr();
-    var maxPlanned = 1;
-    arr.forEach(function (c) { maxPlanned = Math.max(maxPlanned, calPlanned(c)); });
+    var allArr = calCampaignsArr();
+    var arr = allArr.filter(function (c) { return calNormStatus(c.status) !== 'conclusa'; });
+    var concludedCount = allArr.length - arr.length;
+    var maxSess = 1;
+    arr.forEach(function (c) { maxSess = Math.max(maxSess, calStartOffset(c) + calPlanned(c)); });
     var lanes = ['principale', 'secondaria'];
-    var trackW = Math.max(140, maxPlanned * 28);
-    lanes.forEach(function (l) {
-      var list = arr.filter(function (c) { return calNormLane(c.lane) === l; });
-      var sum = 20;
-      list.forEach(function (c, i) { sum += Math.max(140, calPlanned(c) * 28) + (i ? 10 : 0); });
-      if (list.length && sum > trackW) trackW = sum;
+    var trackW = Math.max(140, CAL_TL_PAD * 2 + maxSess * CAL_TL_PX);
+    arr.forEach(function (c) {
+      var end = CAL_TL_PAD + calStartOffset(c) * CAL_TL_PX + Math.max(140, calPlanned(c) * CAL_TL_PX) + CAL_TL_PAD;
+      if (end > trackW) trackW = end;
     });
 
     var sec = h('div', { class: 'rs-cal-section' });
@@ -1488,7 +1631,7 @@
     head.appendChild(h('div', null, [
       h('div', { class: 'rs-cal-eyebrow', text: 'Timeline campagne' }),
       h('h2', { class: 'rs-cal-sec-title', text: 'Principale e Secondaria' }),
-      h('div', { class: 'rs-cal-sec-sub', text: 'Due corsie parallele · 28 px per sessione · scala ogni 5 sessioni' })
+      h('div', { class: 'rs-cal-sec-sub', text: 'Due corsie parallele · trascina le barre per spostarle · 28 px per sessione · scala ogni 5 sessioni · le campagne concluse restano nell\'elenco' })
     ]));
     var headTools = h('div', { class: 'rs-cal-head-tools' });
     if (D) headTools.appendChild(calBtn('＋ Nuova Campagna', 'Crea una nuova campagna', function () { calOpenCampaignModal(null); }, 'rs-btn gold sm', false));
@@ -1506,7 +1649,9 @@
       calBtn('‹', 'Scorri la timeline a sinistra', function () { scrollByPx(-340); }, 'rs-icon-btn', false),
       calBtn('›', 'Scorri la timeline a destra', function () { scrollByPx(340); }, 'rs-icon-btn', false)
     ]));
-    metaBar.appendChild(h('span', { text: arr.length + (arr.length === 1 ? ' campagna' : ' campagne') }));
+    var countTxt = arr.length + (arr.length === 1 ? ' campagna' : ' campagne');
+    if (concludedCount) countTxt += ' · ' + concludedCount + (concludedCount === 1 ? ' conclusa nell\'elenco' : ' concluse nell\'elenco');
+    metaBar.appendChild(h('span', { text: countTxt }));
     sec.appendChild(metaBar);
     scrollEl.addEventListener('wheel', function (e) {
       if (e.shiftKey) { e.preventDefault(); scrollEl.scrollLeft += (e.deltaY || e.deltaX || 0); }
@@ -1517,11 +1662,11 @@
     rrow.appendChild(h('div', { class: 'rs-tl-ruler-spacer', text: 'Sessioni' }));
     var rtrack = h('div', { class: 'rs-tl-ruler-track', style: 'width:' + trackW + 'px;flex:0 0 auto;' });
     var anyTick = false;
-    for (var s = 5; s <= maxPlanned; s += 5) {
+    for (var s = 5; s <= maxSess; s += 5) {
       anyTick = true;
-      rtrack.appendChild(h('div', { class: 'rs-tl-tick', style: 'left:' + (10 + s * 28) + 'px;', text: 'S' + s }));
+      rtrack.appendChild(h('div', { class: 'rs-tl-tick', style: 'left:' + (CAL_TL_PAD + s * CAL_TL_PX) + 'px;', text: 'S' + s }));
     }
-    if (!anyTick) rtrack.appendChild(h('div', { class: 'rs-tl-tick', style: 'left:' + (10 + maxPlanned * 28) + 'px;', text: 'S' + maxPlanned }));
+    if (!anyTick) rtrack.appendChild(h('div', { class: 'rs-tl-tick', style: 'left:' + (CAL_TL_PAD + maxSess * CAL_TL_PX) + 'px;', text: 'S' + maxSess }));
     rrow.appendChild(rtrack);
     canvas.appendChild(rrow);
 
@@ -1846,11 +1991,14 @@
   }
 
   /* ---------- strumenti admin (Impostazioni → account + schede) ---------- */
-  function userKeyFor(username) { /* stessa logica di _schedaUserKey() per un username arbitrario */
-    if (username === 'Matteo' || username === 'Matteo1') return 'Matteo1';
-    if (username === 'Enri1') return 'Enrico';
-    if (username === 'Luca1') return 'Luca';
-    return username;
+  function userKeyFor(username) { /* stessa logica di _schedaUserKey() per un username arbitrario (case-insensitive) */
+    var u = username != null ? String(username).trim() : '';
+    if (!u) return '';
+    var low = u.toLowerCase();
+    if (low === 'matteo' || low === 'matteo1') return 'Matteo1';
+    if (low === 'enri1' || low === 'enrico') return 'Enrico';
+    if (low === 'luca1' || low === 'luca') return 'Luca';
+    return u;
   }
   function adminTools() {
     var box = h('div');
