@@ -6569,12 +6569,14 @@ function _resolveSchedaTipo(raw) {
     'sw5e': 'sw5e', 'sw_5e': 'sw5e', 'sw-5e': 'sw5e', 'starwars': 'sw5e', 'star_wars': 'sw5e', 'star wars': 'sw5e',
     'baker_street': 'baker_street', 'bakerstreet': 'baker_street', 'baker-street': 'baker_street', 'baker street': 'baker_street', 'baker': 'baker_street', 'sherlock': 'baker_street',
     'pokemon': 'pokemon', 'pokémon': 'pokemon', 'pkm': 'pokemon',
-    'naruto': 'naruto', 'naruto5e': 'naruto', 'naruto_5e': 'naruto', 'naruto 5e': 'naruto'
+    'naruto': 'naruto', 'naruto5e': 'naruto', 'naruto_5e': 'naruto', 'naruto 5e': 'naruto',
+    'marvel': 'marvel', 'marvel_rpg': 'marvel', 'marvel-rpg': 'marvel', 'marvel rpg': 'marvel', 'marvel multiverse': 'marvel', 'marvel_multiverse': 'marvel', 'mmrpg': 'marvel'
   };
   var mapped = aliasMap[t] || '';
   if (mapped && mapped !== 'normale') return mapped;
 
   // Inferenza sicura dai campi specifici del sistema (anche se schedaTipo manca o era stato resettato a 'normale')
+  if (Object.prototype.hasOwnProperty.call(raw, 'marvel_data') && raw.marvel_data && typeof raw.marvel_data === 'object') return 'marvel';
   if (Object.prototype.hasOwnProperty.call(raw, 'daggerheart_data') && raw.daggerheart_data && typeof raw.daggerheart_data === 'object') return 'daggerheart';
   if (Object.prototype.hasOwnProperty.call(raw, 'branca_data') && raw.branca_data && typeof raw.branca_data === 'object') return 'brancalonia';
   if (Object.prototype.hasOwnProperty.call(raw, 'sw5e_data') && raw.sw5e_data && typeof raw.sw5e_data === 'object') return 'sw5e';
@@ -6598,7 +6600,8 @@ function _schedaSystemLabel(tipo) {
     'sw5e': 'Star Wars 5e',
     'baker_street': 'Baker Street',
     'pokemon': 'Pokémon',
-    'naruto': 'Naruto 5e'
+    'naruto': 'Naruto 5e',
+    'marvel': 'Marvel Multiverse'
   };
   return labels[tipo] || 'D&D 5e';
 }
@@ -6654,6 +6657,7 @@ function _schedaUserKey(username) {
   if (low === 'luca1' || low === 'luca') return 'Luca';
   return u;
 }
+window._schedaUserKey = _schedaUserKey;
 function _schedaReadLocalBackup() {
   try {
     var raw = localStorage.getItem('mercante_schedePG_backup');
@@ -9989,7 +9993,8 @@ function _renderTipoSelectorModal(onSelect) {
     ,
         { key: 'sw5e', label: 'Star Wars 5e', thumb: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjBkMDcwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEyIDJMMiA3bDEwIDUgMTAtNS0xMC01ek0yIDE3bDEwIDUgMTAtNU0yIDEybDEwIDUgMTAtNSIvPjwvc3ZnPg==', desc: 'Sci-Fi 5e Engine' },
         { key: 'baker_street', label: 'Baker Street', thumb: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjBkMDcwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMTEiIGN5PSIxMSIgcj0iOCIvPjxsaW5lIHgxPSIyMSIgeTE9IjIxIiB4Mj0iMTYuNjUiIHkyPSIxNi42NSIvPjwvc3ZnPg==', desc: 'Sherlock Holmes RPG' },
-        { key: 'daggerheart', label: 'Daggerheart', thumb: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjBkMDcwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE5IDE0YzEuNS0xLjUgMy0zLjIgMy01LjVBNS41IDUuNSAwIDAgMCAxNi41IDNjLTEuOCAwLTMgLjUtNC41IDItMS41LTEuNS0yLjctMi00LjUtMkE1LjUgNS41IDAgMCAwIDIgOC41YzAgMi4zIDEuNSA0IDMgNS41bDcgN3oiLz48cGF0aCBkPSJNMTIgMnYxNE05IDZoNiIvPjwvc3ZnPg==', desc: 'Darrington Press RPG (IT)' }
+        { key: 'daggerheart', label: 'Daggerheart', thumb: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjBkMDcwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE5IDE0YzEuNS0xLjUgMy0zLjIgMy01LjVBNS41IDUuNSAwIDAgMCAxNi41IDNjLTEuOCAwLTMgLjUtNC41IDItMS41LTEuNS0yLjctMi00LjUtMkE1LjUgNS41IDAgMCAwIDIgOC41YzAgMi4zIDEuNSA0IDMgNS41bDcgN3oiLz48cGF0aCBkPSJNMTIgMnYxNE05IDZoNiIvPjwvc3ZnPg==', desc: 'Darrington Press RPG (IT)' },
+        { key: 'marvel', label: 'Marvel Multiverse', thumb: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAyNCAyNCcgZmlsbD0nbm9uZScgc3Ryb2tlPScjZjBkMDcwJyBzdHJva2Utd2lkdGg9JzInIHN0cm9rZS1saW5lY2FwPSdyb3VuZCcgc3Ryb2tlLWxpbmVqb2luPSdyb3VuZCc+PHBhdGggZD0nTTEyIDJsNyA0djZjMCA1LTMuNSA4LjUtNyAxMC0zLjUtMS41LTctNS03LTEwVjZsNy00eicvPjxwb2x5Z29uIHBvaW50cz0nMTIgNyAxMy41IDEwLjIgMTcgMTAuNyAxNC41IDEzLjEgMTUuMSAxNi41IDEyIDE0LjkgOC45IDE2LjUgOS41IDEzLjEgNyAxMC43IDEwLjUgMTAuMiAxMiA3Jy8+PC9zdmc+', desc: 'Marvel Multiverse RPG (IT)' }
       ];
   Object.keys(SHEET_DEFS).forEach(function(k) {
     var thumb = SHEET_DEFS[k].thumbnail;
@@ -18651,6 +18656,8 @@ function _newScheda() {
           ns = window._bakerStreetDefault ? window._bakerStreetDefault(nid) : { id: nid, schedaTipo: 'baker_street' };
         } else if (tipo === 'daggerheart') {
           ns = window._daggerheartDefault ? window._daggerheartDefault(nid) : { id: nid, schedaTipo: 'daggerheart' };
+        } else if (tipo === 'marvel') {
+          ns = window._marvelDefault ? window._marvelDefault(nid) : { id: nid, schedaTipo: 'marvel' };
       } else {
         ns = { id: nid, nome: '', schedaTipo: tipo, annotations: {}, annotPage: 0 };
       }
@@ -18975,7 +18982,7 @@ function renderScheda() {
     }
   }
 
-  /* Routing per schede alternative (tutti i 9 sistemi, senza fallback errati su D&D 5e) */
+  /* Routing per schede alternative (tutti i 10 sistemi, senza fallback errati su D&D 5e) */
   var _sTipo = _resolveSchedaTipo(state.scheda);
   state.scheda.schedaTipo = _sTipo;
   var _extRoutes = {
@@ -18984,7 +18991,8 @@ function renderScheda() {
     'brancalonia':  { fn: 'renderBrancaloniaSheet',  src: 'brancalonia.js' },
     'sw5e':         { fn: 'renderSW5eSheet',         src: 'sw5e.js' },
     'baker_street': { fn: 'renderBakerStreetSheet',  src: 'baker_street.js' },
-    'daggerheart':  { fn: 'renderDaggerheartSheet',  src: 'daggerheart.js' }
+    'daggerheart':  { fn: 'renderDaggerheartSheet',  src: 'daggerheart.js' },
+    'marvel':       { fn: 'renderMarvelSheet',       src: 'marvel.js' }
   };
   if (_extRoutes[_sTipo]) {
     var _rt = _extRoutes[_sTipo];
@@ -19009,7 +19017,7 @@ function renderScheda() {
     _modWait.innerHTML = '<div style="background:#262932;border:1px solid #c9a55c;padding:2rem 2.5rem;border-radius:8px;text-align:center;color:#f0e4cc;font-family:\'Cinzel\',serif;"><div style="font-size:32px;margin-bottom:0.6rem;">📜</div><div style="font-size:15px;font-weight:700;">Caricamento scheda ' + _schedaSystemLabel(_sTipo) + '…</div></div>';
     if (!document.querySelector('script[data-dyn-sheet="' + _sTipo + '"]')) {
       var _sc = document.createElement('script');
-      _sc.src = _rt.src + '?v=rv3-20261217-' + Date.now();
+      _sc.src = _rt.src + '?v=rv3-20261222-' + Date.now();
       _sc.setAttribute('data-dyn-sheet', _sTipo);
       _sc.onload = function() { renderMain(); };
       _sc.onerror = function() {
@@ -23098,7 +23106,7 @@ function renderSchedePG() {
 
     var imgBox = document.createElement('div');
     imgBox.style.cssText = 'width:100%;height:140px;background:var(--bg-card-elevated);display:flex;align-items:center;justify-content:center;overflow:hidden;';
-    var _cardImg = ch.aspettoImg || ch.avatar || ch.portrait || '';
+    var _cardImg = ch.aspettoImg || ch.avatar || ch.portrait || ((ch.marvel_data && ch.marvel_data.p2_ritratto) ? ch.marvel_data.p2_ritratto : '');
     if (_cardImg) {
       var img = document.createElement('img'); img.src = _cardImg;
       img.style.cssText = 'width:100%;height:100%;object-fit:cover;'; imgBox.appendChild(img);
@@ -23111,11 +23119,13 @@ function renderSchedePG() {
     info.style.cssText = 'padding:10px 12px 12px;';
 
     var _dhName = (ch.daggerheart_data && ch.daggerheart_data.p1_nome) ? String(ch.daggerheart_data.p1_nome).trim() : '';
+    var _mvName = (ch.marvel_data && (ch.marvel_data.p1_nome_in_codice || ch.marvel_data.p1_vero_nome)) ? String(ch.marvel_data.p1_nome_in_codice || ch.marvel_data.p1_vero_nome).trim() : '';
     var nome = document.createElement('div');
     nome.style.cssText = 'font-family:\'Cinzel\',serif;font-size:13px;font-weight:700;color:var(--text-strong, var(--text-primary));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px;';
-    nome.textContent = ch.nomePersonaggio || ch.eroe || ch.nome || _dhName || 'Senza nome'; info.appendChild(nome);
+    nome.textContent = ch.nomePersonaggio || ch.eroe || ch.nome || _dhName || _mvName || 'Senza nome'; info.appendChild(nome);
 
-    var _clsText = ch.classelivello || ch.classeLivello || ((ch.daggerheart_data && ch.daggerheart_data.p1_classe_sottoclasse) ? ch.daggerheart_data.p1_classe_sottoclasse : '');
+    var _mvSub = (ch.marvel_data && ch.marvel_data.p1_rango) ? ('Rango ' + String(ch.marvel_data.p1_rango).trim()) : ((ch.marvel_data && ch.marvel_data.p1_origine) ? String(ch.marvel_data.p1_origine).trim() : '');
+    var _clsText = ch.classelivello || ch.classeLivello || ((ch.daggerheart_data && ch.daggerheart_data.p1_classe_sottoclasse) ? ch.daggerheart_data.p1_classe_sottoclasse : '') || _mvSub;
     if (_clsText) {
       var cl = document.createElement('div');
       cl.style.cssText = 'font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:6px;';
@@ -27135,6 +27145,7 @@ function renderArchivio() {
 <script src="pokemon.js?v=rv3-20261217"></script>
 <script src="naruto.js?v=rv3-20261217"></script>
 <script src="daggerheart.js?v=rv3-20261217"></script>
+<script src="marvel.js?v=rv3-20261222"></script>
 </body>
 </html>
 
