@@ -35,7 +35,7 @@
     { id: 'compendio', cardId: 'b_compendio', title: 'COMPENDIO', glyph: '📖', sub: 'Razze, classi, equipaggiamento, bestiario, incantesimi e manuali', section: 'cat_compendio' },
     { id: 'atlante', cardId: 'b_atlante', title: 'ATLANTE & LORE', glyph: '🗺️', sub: 'Mappa del mondo, storia e archivio delle idee', section: 'cat_atlante' },
     { id: 'tavolo', cardId: 'b_tavolo', title: 'TAVOLO DA GIOCO', glyph: '🎲', sub: 'Plancia VTT, iniziativa, schede PG e regia sonora', section: 'cat_tavolo' },
-    { id: 'master', cardId: 'b_master', title: 'STRUMENTI MASTER', glyph: '🛠️', sub: 'Generatore NPC, lanciatore dadi, statistiche & caos', section: 'cat_master' }
+    { id: 'master', cardId: 'b_master', title: 'STRUMENTI MASTER', glyph: '🛠️', sub: 'Generatore NPC, lanciatore dadi, statistiche & caos, calendario', section: 'cat_master' }
   ];
   function items(catId) {
     var D = dm();
@@ -827,6 +827,7 @@
     campaigns: {},
     sessions: {},
     listening: false,
+    loaded: false,
     view: 'month',
     monthDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     dayDate: new Date(),
@@ -957,7 +958,9 @@
     try {
       _db.ref('calendar/campaigns').on('value', function (snap) {
         _cal.campaigns = snap.val() || {};
+        _cal.loaded = true;
         calRefreshUI();
+        npcArchRefreshUI();
       });
       _db.ref('calendar/sessions').on('value', function (snap) {
         _cal.sessions = snap.val() || {};
@@ -2103,9 +2106,950 @@
   }
   hookSettings();
 
+  /* ============================================================
+     ARCHIVIO NPC PER CAMPAGNA (Generatore NPC)
+     Sincronizzato con calendar/campaigns + nodo Firebase npcArchive
+     Supporta Click (icona scatola) e Drag & Drop bidirezionale
+     ============================================================ */
+  var NPC_ARCH_UI_KEY = 'mercante_npc_arch_ui_v1';
+  var NPC_ARCH_DATA_KEY = 'mercante_npc_archive_v1';
+
+  function safeLsGet(k) {
+    try { return localStorage.getItem(k); } catch (e) { return null; }
+  }
+  function safeLsSet(k, v) {
+    try { localStorage.setItem(k, v); } catch (e) { /* noop */ }
+  }
+
+  var _npcArch = {
+    byCamp: {},
+    npcToCamp: {},
+    listening: false,
+    loaded: false,
+    prefsLoaded: false,
+    panelOpen: true,
+    showConcluse: true,
+    showArchivedInMain: false,
+    search: '',
+    filterMaster: '',
+    expanded: {},
+    dragNpcId: '',
+    dragFromCampId: '',
+    lastListScroll: 0
+  };
+
+  function safeFbKey(id) {
+    return String(id == null ? '' : id).replace(/[.#$\[\]\/]/g, '_');
+  }
+
+  function npcArchLoadLocalInit() {
+    if (_npcArch.prefsLoaded) return;
+    _npcArch.prefsLoaded = true;
+    var rawUi = safeLsGet(NPC_ARCH_UI_KEY);
+    if (rawUi) {
+      try {
+        var ui = JSON.parse(rawUi);
+        if (ui && typeof ui === 'object') {
+          if (typeof ui.panelOpen === 'boolean') _npcArch.panelOpen = ui.panelOpen;
+          if (typeof ui.showConcluse === 'boolean') _npcArch.showConcluse = ui.showConcluse;
+          if (typeof ui.showArchivedInMain === 'boolean') _npcArch.showArchivedInMain = ui.showArchivedInMain;
+        }
+      } catch (e) {}
+    }
+    var rawData = safeLsGet(NPC_ARCH_DATA_KEY);
+    if (rawData) {
+      try {
+        var parsed = JSON.parse(rawData);
+        if (parsed && typeof parsed === 'object') {
+          _npcArch.byCamp = parsed;
+          npcArchRebuildIndex();
+        }
+      } catch (e) {}
+    }
+  }
+
+  function npcArchSavePrefs() {
+    safeLsSet(NPC_ARCH_UI_KEY, JSON.stringify({
+      panelOpen: !!_npcArch.panelOpen,
+      showConcluse: !!_npcArch.showConcluse,
+      showArchivedInMain: !!_npcArch.showArchivedInMain
+    }));
+  }
+
+  function npcArchRebuildIndex() {
+    var map = {};
+    var byCamp = _npcArch.byCamp || {};
+    Object.keys(byCamp).forEach(function (cid) {
+      var bucket = byCamp[cid];
+      if (!bucket || typeof bucket !== 'object') return;
+      Object.keys(bucket).forEach(function (sk) {
+        var ent = bucket[sk];
+        if (!ent) return;
+        var nid = (typeof ent === 'object' && ent.npcId) ? String(ent.npcId) : String(sk);
+        if (nid) map[nid] = cid;
+      });
+    });
+    _npcArch.npcToCamp = map;
+  }
+
+  function npcArchEnsureIds() {
+    if (typeof state === 'undefined' || !state || !Array.isArray(state.personaggi)) return;
+    var dirty = false;
+    state.personaggi.forEach(function (p, idx) {
+      if (p && !p._id) {
+        p._id = 'npc_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6);
+        dirty = true;
+      }
+    });
+    if (dirty) {
+      try { if (typeof saveToStorage === 'function') saveToStorage(); } catch (e) {}
+      try { if (typeof fbSavePersonaggi === 'function') fbSavePersonaggi(); } catch (e) {}
+    }
+  }
+
+  function npcArchEnsureListeners() {
+    npcArchLoadLocalInit();
+    calEnsureListeners();
+    if (_npcArch.listening || typeof _db === 'undefined' || !_db) return;
+    _npcArch.listening = true;
+    try {
+      _db.ref('npcArchive').on('value', function (snap) {
+        _npcArch.byCamp = snap.val() || {};
+        _npcArch.loaded = true;
+        npcArchRebuildIndex();
+        safeLsSet(NPC_ARCH_DATA_KEY, JSON.stringify(_npcArch.byCamp));
+        npcArchRefreshUI();
+      });
+    } catch (e) { _npcArch.listening = false; }
+  }
+
+  function rsGetNpcCampaignId(npcId) {
+    npcArchLoadLocalInit();
+    if (!npcId) return '';
+    var cid = _npcArch.npcToCamp[String(npcId)] || '';
+    if (!cid) return '';
+    if (_cal.loaded && !_cal.campaigns[cid]) return '';
+    return cid;
+  }
+
+  function rsGetNpcCampaignTitle(npcId) {
+    var cid = rsGetNpcCampaignId(npcId);
+    if (!cid) return '';
+    var c = _cal.campaigns[cid];
+    return (c && c.title) ? String(c.title) : '';
+  }
+
+  function findNpcById(npcId) {
+    if (!npcId || typeof state === 'undefined' || !state || !Array.isArray(state.personaggi)) return null;
+    var target = String(npcId);
+    for (var i = 0; i < state.personaggi.length; i++) {
+      var p = state.personaggi[i];
+      if (p && String(p._id) === target) return p;
+    }
+    return null;
+  }
+
+  function npcArchListForCampaign(campId) {
+    if (!campId || typeof state === 'undefined' || !state || !Array.isArray(state.personaggi)) return [];
+    var out = [];
+    state.personaggi.forEach(function (p) {
+      if (!p || !p._id) return;
+      if (rsGetNpcCampaignId(p._id) === campId) out.push(p);
+    });
+    out.sort(function (a, b) {
+      return String(a.nome || '').localeCompare(String(b.nome || ''), 'it', { sensitivity: 'base' });
+    });
+    return out;
+  }
+
+  function rsGetNpcArchiveCounts() {
+    npcArchLoadLocalInit();
+    var list = (typeof state !== 'undefined' && state && Array.isArray(state.personaggi)) ? state.personaggi : [];
+    var archived = 0;
+    list.forEach(function (p) {
+      if (p && p._id && rsGetNpcCampaignId(p._id)) archived++;
+    });
+    return {
+      total: list.length,
+      archived: archived,
+      available: Math.max(0, list.length - archived)
+    };
+  }
+
+  function npcArchSyncLeftCounter() {
+    var btn = document.getElementById('npc-archivio-personaggi-btn');
+    if (!btn) return;
+    var counts = rsGetNpcArchiveCounts();
+    var ico = (typeof ICON !== 'undefined' && ICON.folder) ? ICON.folder : '📁';
+    btn.innerHTML = ico + ' Archivio Personaggi (' + counts.available + ')';
+  }
+
+  function rsSyncGeneratoreLayout(wrapSec, gridEl) {
+    npcArchLoadLocalInit();
+    var sec = wrapSec || document.querySelector('.generatore-wrap');
+    var grd = gridEl || document.querySelector('.generatore-grid');
+    if (sec) {
+      sec.classList.toggle('has-npc-camp-open', !!_npcArch.panelOpen);
+      sec.classList.toggle('has-npc-camp-closed', !_npcArch.panelOpen);
+    }
+    if (grd) {
+      grd.classList.toggle('has-npc-camp-open', !!_npcArch.panelOpen);
+      grd.classList.toggle('has-npc-camp-closed', !_npcArch.panelOpen);
+      grd.classList.toggle('is-archivio-view', !!(typeof state !== 'undefined' && state && state.archivioVisible));
+    }
+  }
+
+  function npcArchSaveScroll() {
+    var listEl = document.querySelector('.rs-npc-arch-list');
+    if (listEl) _npcArch.lastListScroll = listEl.scrollTop;
+  }
+
+  function npcArchRestoreScroll(listEl) {
+    if (!listEl || !_npcArch.lastListScroll) return;
+    var st = _npcArch.lastListScroll;
+    setTimeout(function () { try { listEl.scrollTop = st; } catch (e) {} }, 0);
+  }
+
+  function npcArchRefreshSlotInPlace() {
+    var slot = document.getElementById('rs-npc-camp-slot');
+    if (!slot) return false;
+    var ae = document.activeElement;
+    if (ae && slot.contains(ae) && ae.classList && ae.classList.contains('rs-npc-arch-search')) {
+      var listHost = slot.querySelector('.rs-npc-arch-list');
+      if (listHost) {
+        npcArchPaintCardsList(listHost);
+        npcArchUpdatePanelCounters(slot);
+        npcArchPopulateMasterSelect(slot.querySelector('.rs-npc-arch-master'));
+        npcArchUpdateConcluseBtn(slot.querySelector('.rs-npc-concluse-btn'));
+        npcArchSyncLeftCounter();
+        return true;
+      }
+    }
+    npcArchSaveScroll();
+    rsSyncGeneratoreLayout();
+    var fresh = rsBuildNpcCampaignSlot();
+    slot.replaceWith(fresh);
+    npcArchSyncLeftCounter();
+    return true;
+  }
+
+  function npcArchRefreshUI() {
+    if (typeof state === 'undefined' || !state || state.section !== 'generatore') return;
+    if (state.archivioVisible) {
+      var slot = document.getElementById('rs-npc-camp-slot');
+      var ae = document.activeElement;
+      if (slot && ae && slot.contains(ae)) {
+        npcArchRefreshSlotInPlace();
+        return;
+      }
+      npcArchSaveScroll();
+      try { if (typeof renderMain === 'function') renderMain(); } catch (e) {}
+    } else {
+      npcArchRefreshSlotInPlace();
+    }
+  }
+
+  function npcArchRefreshAfterAction() {
+    if (typeof state === 'undefined' || !state || state.section !== 'generatore') return;
+    npcArchSaveScroll();
+    if (state.archivioVisible) {
+      try { if (typeof renderMain === 'function') renderMain(); } catch (e) {}
+    } else {
+      npcArchRefreshSlotInPlace();
+    }
+  }
+
+  function rsArchiveNpcToCampaign(npcId, targetCampId) {
+    npcArchEnsureListeners();
+    npcArchEnsureIds();
+    if (!npcId || !targetCampId) return;
+    var camp = _cal.campaigns[targetCampId];
+    if (!camp) return;
+    var npc = findNpcById(npcId);
+    var npcName = (npc && npc.nome) || 'NPC';
+    var campName = camp.title || 'Campagna';
+    var prevCampId = rsGetNpcCampaignId(npcId);
+    if (prevCampId === targetCampId) {
+      _npcArch.expanded[targetCampId] = true;
+      npcArchRefreshAfterAction();
+      if (typeof notify === 'function') notify('"' + npcName + '" è già archiviato in "' + campName + '".');
+      return;
+    }
+    var sk = safeFbKey(npcId);
+    var upd = {};
+    Object.keys(_npcArch.byCamp || {}).forEach(function (cid) {
+      var bucket = _npcArch.byCamp[cid];
+      if (!bucket || typeof bucket !== 'object') return;
+      Object.keys(bucket).forEach(function (k) {
+        var ent = bucket[k];
+        var eid = (ent && typeof ent === 'object' && ent.npcId) ? String(ent.npcId) : String(k);
+        if (k === sk || eid === String(npcId)) {
+          delete bucket[k];
+          upd[cid + '/' + k] = null;
+        }
+      });
+      if (!Object.keys(bucket).length) delete _npcArch.byCamp[cid];
+    });
+    var entry = { npcId: String(npcId), archivedAt: Date.now() };
+    if (!_npcArch.byCamp[targetCampId]) _npcArch.byCamp[targetCampId] = {};
+    _npcArch.byCamp[targetCampId][sk] = entry;
+    upd[targetCampId + '/' + sk] = entry;
+
+    npcArchRebuildIndex();
+    safeLsSet(NPC_ARCH_DATA_KEY, JSON.stringify(_npcArch.byCamp));
+    if (typeof _db !== 'undefined' && _db) {
+      try { _db.ref('npcArchive').update(upd); } catch (e) {}
+    }
+    npcArchRefreshAfterAction();
+    if (typeof notify === 'function') {
+      notify('"' + npcName + '" ' + (prevCampId ? 'spostato in ' : 'archiviato in ') + '"' + campName + '".');
+    }
+  }
+
+  function rsRemoveNpcFromArchive(npcId, silent) {
+    npcArchEnsureListeners();
+    if (!npcId) return;
+    var npc = findNpcById(npcId);
+    var npcName = (npc && npc.nome) || 'NPC';
+    var prevCampId = rsGetNpcCampaignId(npcId);
+    var prevCamp = prevCampId ? _cal.campaigns[prevCampId] : null;
+    var campName = (prevCamp && prevCamp.title) || '';
+    var sk = safeFbKey(npcId);
+    var upd = {};
+    var changed = false;
+    Object.keys(_npcArch.byCamp || {}).forEach(function (cid) {
+      var bucket = _npcArch.byCamp[cid];
+      if (!bucket || typeof bucket !== 'object') return;
+      Object.keys(bucket).forEach(function (k) {
+        var ent = bucket[k];
+        var eid = (ent && typeof ent === 'object' && ent.npcId) ? String(ent.npcId) : String(k);
+        if (k === sk || eid === String(npcId)) {
+          delete bucket[k];
+          upd[cid + '/' + k] = null;
+          changed = true;
+        }
+      });
+      if (!Object.keys(bucket).length) delete _npcArch.byCamp[cid];
+    });
+    if (!changed) return;
+    npcArchRebuildIndex();
+    safeLsSet(NPC_ARCH_DATA_KEY, JSON.stringify(_npcArch.byCamp));
+    if (typeof _db !== 'undefined' && _db) {
+      try { _db.ref('npcArchive').update(upd); } catch (e) {}
+    }
+    npcArchRefreshAfterAction();
+    if (!silent && typeof notify === 'function') {
+      notify('"' + npcName + '" rimosso dall\'archivio' + (campName ? ' di "' + campName + '"' : '') + '.');
+    }
+  }
+
+  function rsOnNpcDeleted(npcId) {
+    rsRemoveNpcFromArchive(npcId, true);
+  }
+
+  function rsExportPersonaggi(list) {
+    npcArchLoadLocalInit();
+    return (list || []).map(function (p) {
+      if (!p || typeof p !== 'object') return p;
+      var copy = {};
+      Object.keys(p).forEach(function (k) {
+        if (k !== 'campaignId') copy[k] = p[k];
+      });
+      var cid = p._id ? rsGetNpcCampaignId(p._id) : '';
+      if (cid) copy.campaignId = cid;
+      return copy;
+    });
+  }
+
+  function rsSyncImportedPersonaggi(list) {
+    npcArchEnsureListeners();
+    var upd = {};
+    var any = false;
+    (list || []).forEach(function (p) {
+      if (!p || !p._id || !p.campaignId) return;
+      var cid = String(p.campaignId);
+      var sk = safeFbKey(p._id);
+      var entry = { npcId: String(p._id), archivedAt: Date.now() };
+      if (!_npcArch.byCamp[cid]) _npcArch.byCamp[cid] = {};
+      _npcArch.byCamp[cid][sk] = entry;
+      upd[cid + '/' + sk] = entry;
+      any = true;
+    });
+    if (any) {
+      npcArchRebuildIndex();
+      safeLsSet(NPC_ARCH_DATA_KEY, JSON.stringify(_npcArch.byCamp));
+      if (typeof _db !== 'undefined' && _db) {
+        try { _db.ref('npcArchive').update(upd); } catch (e) {}
+      }
+    }
+  }
+
+  /* ----- Drag & Drop helpers ----- */
+  function rsAttachNpcRowDrag(rowEl, npc, fromCampId) {
+    if (!rowEl || !npc || !npc._id) return;
+    rowEl.setAttribute('draggable', 'true');
+    rowEl.classList.add('rs-npc-draggable');
+    var imgs = rowEl.querySelectorAll('img');
+    for (var i = 0; i < imgs.length; i++) imgs[i].setAttribute('draggable', 'false');
+
+    var downOnInteractive = false;
+    rowEl.addEventListener('mousedown', function (e) {
+      downOnInteractive = !!(e.target && e.target.closest && e.target.closest('button, input, select, textarea, a'));
+    });
+    rowEl.addEventListener('dragstart', function (e) {
+      if (downOnInteractive) { e.preventDefault(); return; }
+      e.stopPropagation();
+      _npcArch.dragNpcId = String(npc._id);
+      _npcArch.dragFromCampId = String(fromCampId || '');
+      try {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(npc._id));
+      } catch (err) {}
+      rowEl.classList.add('is-dragging');
+      document.body.classList.add('rs-npc-dragging-active');
+    });
+    rowEl.addEventListener('dragend', function () {
+      _npcArch.dragNpcId = '';
+      _npcArch.dragFromCampId = '';
+      rowEl.classList.remove('is-dragging');
+      document.body.classList.remove('rs-npc-dragging-active');
+      var overs = document.querySelectorAll('.rs-npc-camp-card.is-drag-over, .rs-npc-camp-collapsed-btn.is-drag-over, .npc-sheet.is-drag-over');
+      for (var j = 0; j < overs.length; j++) overs[j].classList.remove('is-drag-over');
+    });
+  }
+
+  function rsAttachUnarchiveDropZone(sheetEl) {
+    if (!sheetEl) return;
+    sheetEl.addEventListener('dragover', function (e) {
+      if (!_npcArch.dragNpcId || !_npcArch.dragFromCampId) return;
+      e.preventDefault();
+      try { e.dataTransfer.dropEffect = 'move'; } catch (err) {}
+      sheetEl.classList.add('is-drag-over');
+    });
+    sheetEl.addEventListener('dragleave', function (e) {
+      if (e.relatedTarget && sheetEl.contains(e.relatedTarget)) return;
+      sheetEl.classList.remove('is-drag-over');
+    });
+    sheetEl.addEventListener('drop', function (e) {
+      if (!_npcArch.dragNpcId || !_npcArch.dragFromCampId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      sheetEl.classList.remove('is-drag-over');
+      document.body.classList.remove('rs-npc-dragging-active');
+      var nid = _npcArch.dragNpcId;
+      _npcArch.dragNpcId = '';
+      _npcArch.dragFromCampId = '';
+      rsRemoveNpcFromArchive(nid, false);
+    });
+  }
+
+  /* ----- Modale scelta campagna (via Click su icona scatola 📦) ----- */
+  function rsOpenNpcArchiveModal(npc, currentCampId) {
+    npcArchEnsureListeners();
+    npcArchEnsureIds();
+    if (!npc || !npc._id) return;
+    var curCid = currentCampId || rsGetNpcCampaignId(npc._id) || '';
+    var allCamps = calCampaignsArr();
+
+    var bg = h('div', { class: 'rs-modal-bg' });
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    function close() { document.removeEventListener('keydown', onKey); if (bg.parentNode) bg.remove(); }
+    bg.addEventListener('mousedown', function (e) { if (e.target === bg) close(); });
+    document.addEventListener('keydown', onKey);
+
+    var m = h('div', { class: 'rs-modal' });
+    m.appendChild(h('div', null, [
+      h('div', { class: 'rs-cal-eyebrow', text: 'Archivio Campagne' }),
+      h('h3', { text: curCid ? 'Sposta NPC in un\'altra Campagna' : 'Archivia NPC in una Campagna' })
+    ]));
+
+    var npcThumb = h('div', { class: 'rs-camp-npc-thumb', style: 'width:40px;height:40px;border-radius:10px;' });
+    if (npc.immagine && validImg(npc.immagine)) {
+      var av = h('img', { src: npc.immagine, alt: npc.nome || '' });
+      av.addEventListener('error', function () { npcThumb.innerHTML = ''; npcThumb.textContent = '🧙'; });
+      npcThumb.appendChild(av);
+    } else {
+      npcThumb.textContent = '🧙';
+    }
+    var npcSummary = h('div', { class: 'rs-npc-pick-npc' }, [
+      npcThumb,
+      h('div', { style: 'min-width:0;flex:1;' }, [
+        h('div', { class: 'rs-camp-npc-name', style: 'font-size:13px;', text: npc.nome || '(senza nome)' }),
+        h('div', { class: 'rs-camp-npc-role', text: (npc.ruolo || 'NPC') + (npc.citta ? ' · ' + npc.citta : '') })
+      ])
+    ]);
+    m.appendChild(npcSummary);
+
+    if (!allCamps.length) {
+      m.appendChild(h('div', { class: 'rs-hint', style: 'font-size:13.5px;color:var(--text-muted);line-height:1.5;' }, [
+        'Nessuna campagna presente nel Calendario. Crea prima una campagna nella sezione Calendario: apparirà automaticamente anche qui.'
+      ]));
+      var emptyBtns = h('div', { class: 'rs-row-btns' });
+      emptyBtns.appendChild(calBtn('Chiudi', 'Chiudi', close, 'rs-btn', false));
+      emptyBtns.appendChild(calBtn('📅 Vai al Calendario', 'Apri la sezione Calendario', function () { close(); rsGo('calendario'); }, 'rs-btn gold', false));
+      m.appendChild(emptyBtns);
+      bg.appendChild(m);
+      document.body.appendChild(bg);
+      return;
+    }
+
+    var activeCamps = allCamps.filter(function (c) { return calNormStatus(c.status) !== 'conclusa'; });
+    var concludedCamps = allCamps.filter(function (c) { return calNormStatus(c.status) === 'conclusa'; });
+    var orderedCamps = activeCamps.concat(concludedCamps);
+
+    var sel = h('select', { class: 'rs-in' });
+    var defaultId = '';
+    orderedCamps.forEach(function (c) {
+      if (!defaultId && c.id !== curCid) defaultId = c.id;
+    });
+    if (!defaultId && orderedCamps[0]) defaultId = orderedCamps[0].id;
+
+    orderedCamps.forEach(function (c) {
+      var stLbl = CAL_STATUS[calNormStatus(c.status)];
+      var lbl = (c.title || 'Senza titolo') + (c.master ? ' — Master: ' + c.master : '') + ' (' + stLbl + ')' + (c.id === curCid ? ' [attuale]' : '');
+      var opt = h('option', { value: c.id, text: lbl });
+      if (c.id === defaultId) opt.selected = true;
+      sel.appendChild(opt);
+    });
+
+    m.appendChild(h('div', null, [
+      h('label', { text: 'Seleziona campagna del Calendario' }),
+      sel
+    ]));
+
+    var previewWrap = h('div');
+    function paintSelectedCamp() {
+      previewWrap.innerHTML = '';
+      var chosen = _cal.campaigns[sel.value];
+      if (!chosen) return;
+      var cObj = {};
+      Object.keys(chosen).forEach(function (k) { cObj[k] = chosen[k]; });
+      cObj.id = sel.value;
+      var cnt = npcArchListForCampaign(cObj.id).length;
+      var pv = h('div', { class: 'rs-npc-pick-preview' });
+      pv.appendChild(calLogoEl(cObj, 'sz-agenda'));
+      var info = h('div', { style: 'min-width:0;flex:1;' });
+      var bRow = h('div', { class: 'rs-camp-card-badges', style: 'margin-bottom:3px;' });
+      bRow.appendChild(calBadgeLane(cObj.lane));
+      bRow.appendChild(calBadgeStatus(cObj.status));
+      info.appendChild(bRow);
+      info.appendChild(h('div', { style: 'font-weight:700;font-size:13.5px;color:var(--text-strong);', text: cObj.title || 'Senza titolo' }));
+      info.appendChild(h('div', { style: 'font-size:11.8px;color:var(--text-muted);margin-top:2px;', text: 'Master: ' + (cObj.master || '—') + ' · Sessioni: ' + calDone(cObj) + '/' + calPlanned(cObj) + ' · NPC archiviati: ' + cnt }));
+      pv.appendChild(info);
+      previewWrap.appendChild(pv);
+    }
+    sel.addEventListener('change', paintSelectedCamp);
+    paintSelectedCamp();
+    m.appendChild(previewWrap);
+
+    var btns = h('div', { class: 'rs-row-btns' });
+    if (curCid) {
+      var unBtn = calBtn('↩ Rimuovi dall\'archivio', 'Riporta l\'NPC nell\'Archivio Personaggi generale', function () {
+        close();
+        rsRemoveNpcFromArchive(npc._id, false);
+      }, 'rs-btn danger', false);
+      unBtn.style.marginRight = 'auto';
+      btns.appendChild(unBtn);
+    }
+    btns.appendChild(calBtn('Annulla', 'Annulla', close, 'rs-btn', false));
+    btns.appendChild(calBtn(curCid ? '⇄ Sposta qui' : '📦 Archivia qui', 'Conferma archiviazione nella campagna', function () {
+      var chosenId = sel.value;
+      if (!chosenId) return;
+      close();
+      rsArchiveNpcToCampaign(npc._id, chosenId);
+    }, 'rs-btn gold', false));
+    m.appendChild(btns);
+
+    bg.appendChild(m);
+    document.body.appendChild(bg);
+    setTimeout(function () { try { sel.focus(); } catch (e) {} }, 20);
+  }
+
+  /* ----- Pannello laterale destro: Card Campagne + Filtri + Accordion ----- */
+  function npcArchDistinctMasters() {
+    var seen = {};
+    var out = [];
+    calCampaignsArr().forEach(function (c) {
+      var m = String(c.master || '').trim();
+      if (!m) return;
+      var k = m.toLowerCase();
+      if (!seen[k]) { seen[k] = true; out.push(m); }
+    });
+    out.sort(function (a, b) { return a.localeCompare(b, 'it', { sensitivity: 'base' }); });
+    return out;
+  }
+
+  function npcArchPopulateMasterSelect(sel) {
+    if (!sel) return;
+    var masters = npcArchDistinctMasters();
+    var cur = _npcArch.filterMaster || '';
+    var curValid = !cur || masters.some(function (m) { return m.toLowerCase() === cur.toLowerCase(); });
+    if (!curValid) { cur = ''; _npcArch.filterMaster = ''; }
+    sel.innerHTML = '';
+    sel.appendChild(h('option', { value: '', text: '🧙 Tutti i Master' }));
+    masters.forEach(function (m) {
+      var op = h('option', { value: m, text: 'Master: ' + m });
+      if (cur && m.toLowerCase() === cur.toLowerCase()) op.selected = true;
+      sel.appendChild(op);
+    });
+  }
+
+  function npcArchUpdateConcluseBtn(btn) {
+    if (!btn) return;
+    var conclCount = calCampaignsArr().filter(function (c) { return calNormStatus(c.status) === 'conclusa'; }).length;
+    var suffix = conclCount ? ' (' + conclCount + ')' : '';
+    btn.classList.toggle('is-on', !!_npcArch.showConcluse);
+    btn.textContent = (_npcArch.showConcluse ? '👁 Concluse' : '🙈 Concluse') + suffix;
+    btn.title = _npcArch.showConcluse
+      ? 'Le campagne concluse sono visibili come ricordo (clicca per nasconderle)'
+      : 'Le campagne concluse sono nascoste (clicca per mostrarle)';
+  }
+
+  function npcArchUpdatePanelCounters(root) {
+    if (!root) return;
+    var sub = root.querySelector('.rs-npc-arch-sub');
+    if (!sub) return;
+    var counts = rsGetNpcArchiveCounts();
+    var nCamps = calCampaignsArr().length;
+    sub.textContent = counts.archived + ' NPC archiviati · ' + nCamps + (nCamps === 1 ? ' campagna' : ' campagne');
+  }
+
+  function npcArchBuildNpcRow(npc, campId) {
+    var row = h('div', { class: 'rs-camp-npc-row', title: 'Clicca per aprire la scheda di ' + (npc.nome || 'questo NPC') + ' · Trascina su un\'altra campagna per spostarlo' });
+    if (npc.stato === 'ferito') row.style.borderLeft = '3px solid #a63434';
+    else if (npc.stato === 'morto') row.style.opacity = '0.62';
+
+    row.appendChild(h('span', { class: 'rs-npc-drag-grip', text: '⋮⋮', title: 'Trascina in un\'altra campagna' }));
+
+    var thumb = h('div', { class: 'rs-camp-npc-thumb' });
+    if (npc.immagine && validImg(npc.immagine)) {
+      var im = h('img', { src: npc.immagine, alt: npc.nome || '' });
+      im.addEventListener('error', function () { thumb.innerHTML = ''; thumb.textContent = '🧙'; });
+      thumb.appendChild(im);
+    } else {
+      thumb.textContent = '🧙';
+    }
+    row.appendChild(thumb);
+
+    var statusTag = npc.stato === 'ferito' ? ' 🩸' : (npc.stato === 'morto' ? ' ☠' : '');
+    var nameEl = h('div', { class: 'rs-camp-npc-name', text: (npc.nome || '(senza nome)') + statusTag });
+    if (npc.stato === 'morto') nameEl.style.textDecoration = 'line-through';
+    var roleTxt = (npc.ruolo || 'Personaggio') + (npc.eta ? ' · ' + npc.eta + ' anni' : '');
+    row.appendChild(h('div', { class: 'rs-camp-npc-info' }, [
+      nameEl,
+      h('div', { class: 'rs-camp-npc-role', text: roleTxt })
+    ]));
+
+    var acts = h('div', { class: 'rs-camp-npc-acts' });
+    acts.appendChild(calBtn('📖', 'Apri scheda NPC nel Generatore', function () {
+      if (typeof caricaNpcDaArchivio === 'function') caricaNpcDaArchivio(npc);
+    }, 'rs-icon-btn', true));
+    acts.appendChild(calBtn('⇄', 'Sposta in un\'altra campagna', function () {
+      rsOpenNpcArchiveModal(npc, campId);
+    }, 'rs-icon-btn', true));
+    acts.appendChild(calBtn('↩', 'Rimuovi dall\'archivio di questa campagna', function () {
+      rsRemoveNpcFromArchive(npc._id, false);
+    }, 'rs-icon-btn danger', true));
+    row.appendChild(acts);
+
+    row.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (typeof caricaNpcDaArchivio === 'function') caricaNpcDaArchivio(npc);
+    });
+
+    rsAttachNpcRowDrag(row, npc, campId);
+    return row;
+  }
+
+  function npcArchBuildCampaignCard(c, listContainer) {
+    var color = c.color || CAL_COLORS[0];
+    var lane = calNormLane(c.lane);
+    var st = calNormStatus(c.status);
+    var isExp = !!_npcArch.expanded[c.id];
+    var archivedNpcs = npcArchListForCampaign(c.id);
+
+    var card = h('div', {
+      class: 'rs-npc-camp-card' + (isExp ? ' is-expanded' : '') + (st === 'conclusa' ? ' is-conclusa' : ''),
+      'data-camp-id': c.id
+    });
+    card.style.setProperty('--camp-color', color);
+
+    var head = h('div', { class: 'rs-camp-card-head' });
+    head.appendChild(calLogoEl(c, 'sz-npc-card'));
+    var titles = h('div', { class: 'rs-camp-card-titles' });
+    var badges = h('div', { class: 'rs-camp-card-badges' });
+    badges.appendChild(calBadgeLane(lane));
+    badges.appendChild(calBadgeStatus(st));
+    titles.appendChild(badges);
+    titles.appendChild(h('h3', { class: 'rs-camp-card-name', text: c.title || 'Senza titolo' }));
+    head.appendChild(titles);
+    head.appendChild(h('span', { class: 'rs-npc-camp-chev', text: isExp ? '▾' : '▸', title: isExp ? 'Comprimi elenco NPC' : 'Espandi elenco NPC' }));
+    card.appendChild(head);
+
+    var meta = h('div', { class: 'rs-npc-camp-meta' });
+    meta.appendChild(h('span', null, ['Master: ', h('b', { text: c.master || '—' })]));
+    meta.appendChild(h('span', null, ['Sessioni: ', h('b', { text: calDone(c) + '/' + calPlanned(c) })]));
+    meta.appendChild(h('span', { class: 'rs-npc-camp-count' + (archivedNpcs.length ? ' has-npcs' : '') }, [
+      '📦 NPC: ',
+      h('b', { text: String(archivedNpcs.length) })
+    ]));
+    card.appendChild(meta);
+
+    if (isExp) {
+      var body = h('div', { class: 'rs-npc-camp-body' });
+      body.addEventListener('click', function (e) { e.stopPropagation(); });
+      if (!archivedNpcs.length) {
+        body.appendChild(h('div', {
+          class: 'rs-npc-camp-empty',
+          text: 'Nessun NPC archiviato qui. Trascina un NPC sopra questa card o clicca 📦 nell\'Archivio Personaggi.'
+        }));
+      } else {
+        archivedNpcs.forEach(function (npc) {
+          body.appendChild(npcArchBuildNpcRow(npc, c.id));
+        });
+      }
+      card.appendChild(body);
+    }
+
+    card.addEventListener('click', function () {
+      _npcArch.expanded[c.id] = !_npcArch.expanded[c.id];
+      if (listContainer) {
+        _npcArch.lastListScroll = listContainer.scrollTop;
+        npcArchPaintCardsList(listContainer);
+        npcArchRestoreScroll(listContainer);
+      }
+    });
+
+    /* Drop target per Drag & Drop NPC */
+    card.addEventListener('dragenter', function (e) {
+      if (!_npcArch.dragNpcId && !(e.dataTransfer && e.dataTransfer.types)) return;
+      e.preventDefault();
+      var others = document.querySelectorAll('.rs-npc-camp-card.is-drag-over');
+      for (var i = 0; i < others.length; i++) if (others[i] !== card) others[i].classList.remove('is-drag-over');
+      card.classList.add('is-drag-over');
+    });
+    card.addEventListener('dragover', function (e) {
+      if (!_npcArch.dragNpcId && !(e.dataTransfer && e.dataTransfer.types)) return;
+      e.preventDefault();
+      try { e.dataTransfer.dropEffect = 'move'; } catch (err) {}
+      if (!card.classList.contains('is-drag-over')) card.classList.add('is-drag-over');
+    });
+    card.addEventListener('dragleave', function (e) {
+      if (e.relatedTarget && card.contains(e.relatedTarget)) return;
+      card.classList.remove('is-drag-over');
+    });
+    card.addEventListener('drop', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      card.classList.remove('is-drag-over');
+      document.body.classList.remove('rs-npc-dragging-active');
+      var nid = _npcArch.dragNpcId || '';
+      if (!nid && e.dataTransfer) {
+        try { nid = e.dataTransfer.getData('text/plain') || ''; } catch (err) {}
+      }
+      _npcArch.dragNpcId = '';
+      _npcArch.dragFromCampId = '';
+      if (nid) rsArchiveNpcToCampaign(nid, c.id);
+    });
+
+    return card;
+  }
+
+  function npcArchPaintCardsList(listEl) {
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    var all = calCampaignsArr();
+    if (!all.length) {
+      var empty = h('div', { class: 'rs-npc-camp-empty', style: 'padding:1.25rem 0.85rem;' });
+      empty.appendChild(h('div', { style: 'font-size:1.5rem;margin-bottom:0.35rem;', text: '📅' }));
+      empty.appendChild(h('div', { text: 'Nessuna campagna presente nel Calendario. Ogni nuova campagna creata comparirà qui automaticamente.' }));
+      var goWrap = h('div', { style: 'margin-top:0.7rem;' });
+      goWrap.appendChild(calBtn('📅 Apri Calendario', 'Vai alla sezione Calendario', function () { rsGo('calendario'); }, 'rs-btn gold sm', false));
+      empty.appendChild(goWrap);
+      listEl.appendChild(empty);
+      return;
+    }
+
+    var q = String(_npcArch.search || '').trim().toLowerCase();
+    var mFilter = String(_npcArch.filterMaster || '').trim().toLowerCase();
+    var filtered = all.filter(function (c) {
+      var st = calNormStatus(c.status);
+      if (!_npcArch.showConcluse && st === 'conclusa') return false;
+      if (mFilter && String(c.master || '').trim().toLowerCase() !== mFilter) return false;
+      if (q && String(c.title || '').toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+
+    if (!filtered.length) {
+      var noMatch = h('div', { class: 'rs-npc-camp-empty', style: 'padding:1.15rem 0.8rem;' });
+      noMatch.appendChild(h('div', { text: 'Nessuna campagna corrisponde ai filtri selezionati.' }));
+      var resetWrap = h('div', { style: 'margin-top:0.6rem;' });
+      resetWrap.appendChild(calBtn('Mostra tutte', 'Azzera i filtri del pannello campagne', function () {
+        _npcArch.search = '';
+        _npcArch.filterMaster = '';
+        _npcArch.showConcluse = true;
+        npcArchSavePrefs();
+        npcArchRefreshSlotInPlace();
+      }, 'rs-btn sm', false));
+      noMatch.appendChild(resetWrap);
+      listEl.appendChild(noMatch);
+      return;
+    }
+
+    filtered.forEach(function (c) {
+      listEl.appendChild(npcArchBuildCampaignCard(c, listEl));
+    });
+  }
+
+  function rsToggleNpcCampaignPanel(forceState) {
+    npcArchLoadLocalInit();
+    _npcArch.panelOpen = (typeof forceState === 'boolean') ? forceState : !_npcArch.panelOpen;
+    npcArchSavePrefs();
+    npcArchRefreshSlotInPlace();
+  }
+
+  function rsBuildNpcCampaignSlot() {
+    npcArchEnsureListeners();
+    npcArchEnsureIds();
+    var slot = h('aside', { id: 'rs-npc-camp-slot', class: 'rs-npc-camp-slot' });
+    var counts = rsGetNpcArchiveCounts();
+
+    if (!_npcArch.panelOpen) {
+      var colWrap = h('div', { style: 'display:flex;justify-content:flex-end;' });
+      var openBtn = h('button', {
+        type: 'button',
+        class: 'rs-npc-camp-collapsed-btn',
+        title: 'Apri il pannello Archivio NPC per Campagna (puoi anche trascinarci sopra un NPC)'
+      }, [
+        h('span', { text: '📦' }),
+        h('span', { class: 'rs-npc-camp-collapsed-badge', text: String(counts.archived) }),
+        h('span', { class: 'rs-npc-camp-collapsed-lbl', text: 'Archivio Campagne' }),
+        h('span', { style: 'font-size:11px;opacity:0.75;', text: '◂' })
+      ]);
+      openBtn.addEventListener('click', function () { rsToggleNpcCampaignPanel(true); });
+
+      var hoverTimer = null;
+      openBtn.addEventListener('dragenter', function (e) {
+        if (!_npcArch.dragNpcId) return;
+        e.preventDefault();
+        openBtn.classList.add('is-drag-over');
+        if (!hoverTimer) {
+          hoverTimer = setTimeout(function () {
+            hoverTimer = null;
+            rsToggleNpcCampaignPanel(true);
+          }, 260);
+        }
+      });
+      openBtn.addEventListener('dragover', function (e) {
+        if (!_npcArch.dragNpcId) return;
+        e.preventDefault();
+      });
+      openBtn.addEventListener('dragleave', function (e) {
+        if (e.relatedTarget && openBtn.contains(e.relatedTarget)) return;
+        openBtn.classList.remove('is-drag-over');
+        if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+      });
+      colWrap.appendChild(openBtn);
+      slot.appendChild(colWrap);
+      return slot;
+    }
+
+    var panel = h('div', { class: 'rs-npc-camp-panel' });
+    var nCamps = calCampaignsArr().length;
+    var head = h('div', { class: 'rs-npc-arch-head' }, [
+      h('div', { class: 'rs-npc-arch-head-left' }, [
+        h('span', { class: 'rs-npc-arch-head-ico', text: '📦' }),
+        h('div', { style: 'min-width:0;' }, [
+          h('div', { class: 'rs-npc-arch-title', text: 'Archivio Campagne' }),
+          h('div', { class: 'rs-npc-arch-sub', text: counts.archived + ' NPC archiviati · ' + nCamps + (nCamps === 1 ? ' campagna' : ' campagne') })
+        ])
+      ]),
+      h('button', {
+        type: 'button',
+        class: 'rs-npc-arch-close',
+        title: 'Chiudi pannello laterale per liberare spazio',
+        text: 'Chiudi ▸',
+        onclick: function () { rsToggleNpcCampaignPanel(false); }
+      })
+    ]);
+    panel.appendChild(head);
+
+    var controls = h('div', { class: 'rs-npc-arch-controls' });
+    var searchWrap = h('div', { class: 'rs-npc-arch-search-wrap' });
+    searchWrap.appendChild(h('span', { class: 'rs-npc-arch-search-ico', text: '🔍' }));
+    var searchIn = h('input', {
+      type: 'search',
+      class: 'rs-in rs-npc-arch-search',
+      placeholder: 'Cerca campagna per nome…',
+      autocomplete: 'off',
+      value: _npcArch.search || ''
+    });
+    searchWrap.appendChild(searchIn);
+    controls.appendChild(searchWrap);
+
+    var filterRow = h('div', { class: 'rs-npc-arch-filter-row' });
+    var masterSel = h('select', { class: 'rs-in rs-npc-arch-master', title: 'Filtra campagne per Master' });
+    npcArchPopulateMasterSelect(masterSel);
+    var concluseBtn = h('button', { type: 'button', class: 'rs-npc-concluse-btn' });
+    npcArchUpdateConcluseBtn(concluseBtn);
+    filterRow.appendChild(masterSel);
+    filterRow.appendChild(concluseBtn);
+    controls.appendChild(filterRow);
+    panel.appendChild(controls);
+
+    var listEl = h('div', { class: 'rs-npc-arch-list' });
+    npcArchPaintCardsList(listEl);
+    panel.appendChild(listEl);
+    npcArchRestoreScroll(listEl);
+
+    searchIn.addEventListener('input', function () {
+      _npcArch.search = searchIn.value;
+      _npcArch.lastListScroll = 0;
+      npcArchPaintCardsList(listEl);
+    });
+    masterSel.addEventListener('change', function () {
+      _npcArch.filterMaster = masterSel.value;
+      _npcArch.lastListScroll = 0;
+      npcArchPaintCardsList(listEl);
+    });
+    concluseBtn.addEventListener('click', function () {
+      _npcArch.showConcluse = !_npcArch.showConcluse;
+      npcArchSavePrefs();
+      npcArchUpdateConcluseBtn(concluseBtn);
+      npcArchPaintCardsList(listEl);
+    });
+
+    slot.appendChild(panel);
+    return slot;
+  }
+
+  function rsGetShowArchivedInMain() {
+    npcArchLoadLocalInit();
+    return !!_npcArch.showArchivedInMain;
+  }
+  function rsToggleShowArchivedInMain() {
+    npcArchLoadLocalInit();
+    _npcArch.showArchivedInMain = !_npcArch.showArchivedInMain;
+    npcArchSavePrefs();
+  }
+
   /* ---------- export globali ---------- */
   window.rsRenderSection = rsRenderSection;
   window.rsBuildChrome = buildChrome;
   window.rsRefreshChrome = rsRefreshChrome;
   window.rsGo = rsGo;
+  window.rsBuildNpcCampaignSlot = rsBuildNpcCampaignSlot;
+  window.rsSyncGeneratoreLayout = rsSyncGeneratoreLayout;
+  window.rsToggleNpcCampaignPanel = rsToggleNpcCampaignPanel;
+  window.rsOpenNpcArchiveModal = rsOpenNpcArchiveModal;
+  window.rsAttachNpcRowDrag = rsAttachNpcRowDrag;
+  window.rsAttachUnarchiveDropZone = rsAttachUnarchiveDropZone;
+  window.rsGetNpcCampaignId = rsGetNpcCampaignId;
+  window.rsGetNpcCampaignTitle = rsGetNpcCampaignTitle;
+  window.rsGetNpcArchiveCounts = rsGetNpcArchiveCounts;
+  window.rsGetShowArchivedInMain = rsGetShowArchivedInMain;
+  window.rsToggleShowArchivedInMain = rsToggleShowArchivedInMain;
+  window.rsOnNpcDeleted = rsOnNpcDeleted;
+  window.rsExportPersonaggi = rsExportPersonaggi;
+  window.rsSyncImportedPersonaggi = rsSyncImportedPersonaggi;
 })();

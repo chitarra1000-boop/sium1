@@ -1521,3 +1521,580 @@ html, body { font-family: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system
     gap: 0.65rem;
   }
 }
+
+/* ============================================================
+   ARCHIVIO NPC PER CAMPAGNA (Generatore NPC — Pannello Destro)
+   ============================================================ */
+.generatore-wrap.has-npc-camp-open {
+  max-width: min(1720px, 98vw);
+  transition: max-width 0.22s ease;
+}
+.generatore-wrap.has-npc-camp-closed {
+  max-width: 1350px;
+  transition: max-width 0.22s ease;
+}
+@media (min-width: 1160px) {
+  .generatore-grid.has-npc-camp-open {
+    grid-template-columns: 272px minmax(0, 1fr) 356px;
+    align-items: start;
+  }
+  .generatore-grid.has-npc-camp-closed {
+    grid-template-columns: 280px minmax(0, 1fr) auto;
+    align-items: start;
+  }
+}
+@media (min-width: 960px) and (max-width: 1159px) {
+  .generatore-grid.is-archivio-view.has-npc-camp-open {
+    grid-template-columns: 252px minmax(0, 1fr) 334px;
+    align-items: start;
+    gap: 1.1rem;
+  }
+  .generatore-grid.is-archivio-view.has-npc-camp-closed {
+    grid-template-columns: 270px minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .generatore-grid:not(.is-archivio-view) .rs-npc-camp-slot {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+}
+@media (max-width: 959px) {
+  .generatore-grid .rs-npc-camp-slot {
+    order: -1;
+  }
+}
+
+.rs-npc-camp-slot {
+  min-width: 0;
+}
+@media (min-width: 960px) {
+  .generatore-grid.is-archivio-view .rs-npc-camp-slot {
+    position: sticky;
+    top: 70px;
+  }
+}
+@media (min-width: 1160px) {
+  .generatore-grid .rs-npc-camp-slot {
+    position: sticky;
+    top: 70px;
+  }
+}
+
+/* Tasto compatto quando il pannello destro è chiuso */
+.rs-npc-camp-collapsed-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.58rem 0.95rem;
+  border-radius: 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-gold);
+  color: var(--gold-bright);
+  font-family: 'Cinzel', serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  box-shadow: var(--shadow-soft);
+  transition: all 0.18s ease;
+  user-select: none;
+}
+.rs-npc-camp-collapsed-btn:hover,
+.rs-npc-camp-collapsed-btn.is-drag-over {
+  background: var(--bg-card-elevated);
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.28), 0 0 22px var(--gold-glow);
+  transform: translateY(-1px);
+}
+.rs-npc-camp-collapsed-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(212, 175, 55, 0.18);
+  border: 1px solid var(--border-gold);
+  color: var(--gold-bright);
+  font-family: 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+}
+@media (min-width: 1160px) {
+  .generatore-grid.has-npc-camp-closed .rs-npc-camp-collapsed-btn {
+    flex-direction: column;
+    padding: 0.75rem 0.5rem;
+    width: 46px;
+    gap: 0.55rem;
+  }
+  .generatore-grid.has-npc-camp-closed .rs-npc-camp-collapsed-lbl {
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    letter-spacing: 0.12em;
+    font-size: 10.5px;
+  }
+}
+@media (min-width: 960px) and (max-width: 1159px) {
+  .generatore-grid.is-archivio-view.has-npc-camp-closed .rs-npc-camp-collapsed-btn {
+    flex-direction: column;
+    padding: 0.75rem 0.5rem;
+    width: 46px;
+    gap: 0.55rem;
+  }
+  .generatore-grid.is-archivio-view.has-npc-camp-closed .rs-npc-camp-collapsed-lbl {
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    letter-spacing: 0.12em;
+    font-size: 10.5px;
+  }
+}
+
+/* Pannello aperto */
+.rs-npc-camp-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 86px);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-gold);
+  border-radius: 18px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+@media (max-width: 959px) {
+  .rs-npc-camp-panel {
+    max-height: 72vh;
+  }
+}
+.rs-npc-arch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.78rem 0.95rem;
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.16), rgba(28, 28, 34, 0.92));
+  border-bottom: 1px solid var(--border-soft);
+  flex-shrink: 0;
+}
+[data-theme="light"] .rs-npc-arch-head {
+  background: linear-gradient(135deg, rgba(168, 132, 42, 0.18), rgba(245, 236, 214, 0.95));
+}
+.rs-npc-arch-head-left {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.rs-npc-arch-head-ico {
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.rs-npc-arch-title {
+  font-family: 'Cinzel', serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  line-height: 1.2;
+}
+[data-theme="light"] .rs-npc-arch-title {
+  color: var(--text-strong);
+}
+.rs-npc-arch-sub {
+  font-size: 11.2px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.rs-npc-arch-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 9px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-family: 'Inter', sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+.rs-npc-arch-close:hover {
+  border-color: var(--border-gold);
+  color: var(--gold-bright);
+}
+
+/* Barra ricerca + filtro Master + toggle Concluse */
+.rs-npc-arch-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.72rem 0.85rem;
+  background: var(--bg-base);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+.rs-npc-arch-search-wrap {
+  position: relative;
+}
+.rs-npc-arch-search-ico {
+  position: absolute;
+  left: 0.68rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 13px;
+  color: var(--gold-dim);
+  pointer-events: none;
+}
+.rs-in.rs-npc-arch-search {
+  padding: 0.44rem 0.7rem 0.44rem 2.05rem;
+  font-size: 13px;
+  border-radius: 10px;
+  background: var(--bg-panel);
+}
+.rs-npc-arch-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.rs-in.rs-npc-arch-master {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.4rem 0.55rem;
+  font-size: 12.2px;
+  border-radius: 9px;
+  background: var(--bg-panel);
+}
+.rs-npc-concluse-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 9px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-family: 'Inter', sans-serif;
+  font-size: 11.8px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+.rs-npc-concluse-btn:hover {
+  border-color: var(--border-gold);
+  color: var(--text-strong);
+}
+.rs-npc-concluse-btn.is-on {
+  background: rgba(212, 175, 55, 0.14);
+  border-color: var(--border-gold);
+  color: var(--gold-bright);
+}
+[data-theme="light"] .rs-npc-concluse-btn.is-on {
+  background: rgba(168, 132, 42, 0.16);
+  color: #6b4a1c;
+}
+
+/* Lista card campagne nel pannello */
+.rs-npc-arch-list {
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+  padding: 0.75rem 0.8rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.68rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold-dim) transparent;
+}
+.rs-camp-logo.sz-npc-card {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  font-size: 16px;
+}
+.rs-npc-camp-card {
+  --camp-color: #D4AF37;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.62rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-soft);
+  border-radius: 15px;
+  padding: 0.85rem 0.9rem;
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+.rs-npc-camp-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--camp-color);
+}
+.rs-npc-camp-card:hover {
+  border-color: var(--border-gold);
+  box-shadow: var(--shadow-card);
+}
+.rs-npc-camp-card.is-conclusa {
+  opacity: 0.88;
+}
+.rs-npc-camp-card .rs-camp-card-head {
+  gap: 0.72rem;
+  align-items: flex-start;
+}
+.rs-npc-camp-card .rs-camp-card-badges {
+  gap: 0.28rem;
+  margin-bottom: 0.25rem;
+}
+.rs-npc-camp-card .rs-badge-pill {
+  font-size: 10px;
+  padding: 0.14rem 0.5rem;
+}
+.rs-npc-camp-card .rs-camp-card-name {
+  font-size: 0.97rem;
+  line-height: 1.25;
+  word-break: break-word;
+}
+.rs-npc-camp-chev {
+  color: var(--text-faint);
+  font-size: 12px;
+  padding: 2px 4px;
+  flex-shrink: 0;
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+.rs-npc-camp-card:hover .rs-npc-camp-chev,
+.rs-npc-camp-card.is-expanded .rs-npc-camp-chev {
+  color: var(--gold-bright);
+}
+.rs-npc-camp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  padding: 0.46rem 0.65rem;
+  border-radius: 10px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  font-size: 11.8px;
+  color: var(--text-muted);
+}
+.rs-npc-camp-meta b {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.rs-npc-camp-count {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.rs-npc-camp-count.has-npcs {
+  background: rgba(212, 175, 55, 0.15);
+  border-color: rgba(212, 175, 55, 0.38);
+  color: var(--gold-bright);
+}
+.rs-npc-camp-count.has-npcs b {
+  color: var(--gold-bright);
+}
+[data-theme="light"] .rs-npc-camp-count.has-npcs {
+  background: rgba(168, 132, 42, 0.16);
+  color: #6b4a1c;
+}
+[data-theme="light"] .rs-npc-camp-count.has-npcs b {
+  color: #6b4a1c;
+}
+
+/* Evidenziazione Drag & Drop */
+body.rs-npc-dragging-active .rs-npc-camp-card {
+  border-style: dashed;
+  border-color: rgba(212, 175, 55, 0.45);
+}
+.rs-npc-camp-card.is-drag-over {
+  border-style: solid !important;
+  border-color: var(--gold-bright) !important;
+  background: rgba(212, 175, 55, 0.10);
+  box-shadow: 0 0 0 2px var(--gold), 0 0 26px rgba(212, 175, 55, 0.35) !important;
+  transform: translateY(-2px);
+}
+.npc-sheet.is-drag-over {
+  border-color: var(--gold-bright) !important;
+  box-shadow: 0 0 0 2px var(--gold), 0 0 24px rgba(212, 175, 55, 0.3) !important;
+}
+.rs-npc-draggable {
+  cursor: grab;
+}
+.rs-npc-draggable:active {
+  cursor: grabbing;
+}
+.rs-npc-draggable img {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+.rs-npc-draggable.is-dragging {
+  opacity: 0.45;
+  border-color: var(--gold-bright) !important;
+  box-shadow: 0 0 14px var(--gold-glow);
+}
+.rs-npc-drag-grip {
+  color: var(--text-faint);
+  font-size: 12px;
+  letter-spacing: -1px;
+  cursor: grab;
+  user-select: none;
+  flex-shrink: 0;
+  opacity: 0.65;
+  padding: 0 2px;
+}
+.rs-npc-draggable:hover .rs-npc-drag-grip {
+  color: var(--gold);
+  opacity: 1;
+}
+
+/* Accordion NPC archiviati nella campagna */
+.rs-npc-camp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+  padding-top: 0.58rem;
+  border-top: 1px solid var(--border-subtle);
+  cursor: default;
+}
+.rs-npc-camp-empty {
+  padding: 0.65rem 0.6rem;
+  border-radius: 10px;
+  border: 1px dashed var(--border-soft);
+  background: rgba(212, 175, 55, 0.03);
+  color: var(--text-faint);
+  font-size: 11.8px;
+  text-align: center;
+  line-height: 1.45;
+}
+.rs-camp-npc-row {
+  display: flex;
+  align-items: center;
+  gap: 0.48rem;
+  padding: 0.38rem 0.5rem;
+  border-radius: 10px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 0.15s ease, background 0.15s ease;
+  cursor: pointer;
+}
+.rs-camp-npc-row:hover {
+  border-color: var(--border-gold);
+  background: var(--bg-card-elevated);
+}
+.rs-camp-npc-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--bg-card-elevated);
+  border: 1px solid var(--border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  color: var(--gold-dim);
+}
+.rs-camp-npc-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.rs-camp-npc-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rs-camp-npc-name {
+  font-family: 'Cinzel', serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rs-camp-npc-role {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rs-camp-npc-acts {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.rs-camp-npc-acts .rs-icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  font-size: 11.5px;
+}
+
+/* Badge campagna su riga Archivio Personaggi (quando "Mostra archiviati" attivo) */
+.rs-arch-camp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(212, 175, 55, 0.14);
+  border: 1px solid var(--border-gold);
+  color: var(--gold-bright);
+  font-family: 'Inter', sans-serif;
+  font-size: 9.8px;
+  font-weight: 600;
+  max-width: 130px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+[data-theme="light"] .rs-arch-camp-tag {
+  color: #6b4a1c;
+  background: rgba(168, 132, 42, 0.15);
+}
+
+/* Modale rapido scelta campagna (Click su icona scatola) */
+.rs-npc-pick-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 12px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-soft);
+}
+.rs-npc-pick-npc {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 12px;
+  background: rgba(212, 175, 55, 0.06);
+  border: 1px solid var(--border-subtle);
+}

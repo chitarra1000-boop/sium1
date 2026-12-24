@@ -5384,7 +5384,7 @@
   }
 
 </style>
-<link rel="stylesheet" href="restyle.css?v=rv3-20261219">
+<link rel="stylesheet" href="restyle.css?v=rv3-20261224b">
 </head>
 <body>
 
@@ -7114,7 +7114,10 @@ function _attachMappaListener() {
 
 function saveNpc() {
   try {
-    var json = JSON.stringify(state.personaggi, null, 2);
+    var list = (typeof window.rsExportPersonaggi === 'function')
+      ? window.rsExportPersonaggi(state.personaggi)
+      : state.personaggi;
+    var json = JSON.stringify(list, null, 2);
     var blob = new Blob([json], {type: 'application/json'});
     triggerDownload(blob, 'database_npc.json');
   } catch (e) { notify('Errore esportazione NPC: ' + e.message, 'err'); }
@@ -7132,8 +7135,13 @@ function loadNpc() {
         var data = JSON.parse(ev.target.result);
         if (!Array.isArray(data)) throw new Error('Il file non contiene un array di NPC.');
         state.personaggi = data.map(function(p, i) {
-          return Object.assign({ _id: 'npc_imp_' + Date.now() + '_' + i }, p);
+          var obj = Object.assign({}, p);
+          if (!obj._id) obj._id = 'npc_imp_' + Date.now() + '_' + i;
+          return obj;
         });
+        if (typeof window.rsSyncImportedPersonaggi === 'function') {
+          window.rsSyncImportedPersonaggi(state.personaggi);
+        }
         saveToStorage();
         fbSavePersonaggi();
         notify('Importati ' + state.personaggi.length + ' NPC.');
@@ -9028,21 +9036,25 @@ function _applySnapshot(raw) {
   }
 }
 
+function _safeReadLs(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+
 function loadFromStorageAsync(cb) {
     if (window.ImageDB) {
         window.ImageDB.getState().then(function(snapStr) {
             if (snapStr) {
                 _applySnapshot(snapStr);
             } else {
-                _applySnapshot(localStorage.getItem(LS_KEY));
+                _applySnapshot(_safeReadLs(LS_KEY));
             }
             cb();
         }).catch(function() {
-            _applySnapshot(localStorage.getItem(LS_KEY));
+            _applySnapshot(_safeReadLs(LS_KEY));
             cb();
         });
     } else {
-        _applySnapshot(localStorage.getItem(LS_KEY));
+        _applySnapshot(_safeReadLs(LS_KEY));
         cb();
     }
 }
@@ -15470,7 +15482,8 @@ function salvaNpcInArchivio() {
   var NPC_FIELDS = ['nome','ruolo','background','hp','ca','eta','for','des','cos','int','sag','car',
     'tratiCaratteriali','trattiFisici','oggettiIncantesimi','immagine',
     'azioniTesto','bgShort','razza','competenza','velocita','hpMax',
-    'alleati','classeIncantatore','charIncantatore','cdIncantesimi','bonusAttaccoInc'];
+    'alleati','classeIncantatore','charIncantatore','cdIncantesimi','bonusAttaccoInc',
+    'citta','stato'];
   var snapshot = {}; NPC_FIELDS.forEach(function(f){ snapshot[f] = state.npc[f] || ''; });
   snapshot.attacchi = JSON.parse(JSON.stringify(state.npc.attacchi || []));
   // Salva tutti i campi dinamici (proficiency, spell prepared, tiri salvezza, ecc.)
@@ -15528,6 +15541,7 @@ function caricaNpcDaArchivio(p) {
 function eliminaNpcDaArchivio(id, nome) {
   if (!confirm('Eliminare "' + (nome || 'questo personaggio') + '" dall\'archivio?')) return;
   state.personaggi = state.personaggi.filter(function(p){ return p._id !== id; });
+  if (typeof window.rsOnNpcDeleted === 'function') window.rsOnNpcDeleted(id);
   saveToStorage();
   fbSavePersonaggi();
   saveNpc();
@@ -15535,50 +15549,11 @@ function eliminaNpcDaArchivio(id, nome) {
 }
 
 function archivaNpcInCitta(npc) {
-  var cities = [];
-  (state.worldbuilding || []).forEach(function(zone) {
-    (zone.citta || []).forEach(function(city) {
-      cities.push({zone: zone, city: city, label: zone.nome + ' → ' + city.nome});
-    });
-  });
-  if (cities.length === 0) {
-    notify('Nessuna città nel Worldbuilding. Aggiungine prima dalla sezione Worldbuilding.', 'err');
+  if (typeof window.rsOpenNpcArchiveModal === 'function') {
+    window.rsOpenNpcArchiveModal(npc);
     return;
   }
-  var back = document.createElement('div');
-  back.className = 'modal-backdrop';
-  back.style.cssText = 'z-index:100001;';
-  var panel = document.createElement('div'); panel.className = 'modal-panel'; panel.style.maxWidth = '380px';
-  var head = document.createElement('div'); head.className = 'modal-head';
-  head.innerHTML = '<div><div class="font-display font-semibold tracking-widest" style="font-size:11px;color:var(--gold-dim);margin-bottom:0.25rem;">WORLDBUILDING</div><h2 class="font-display font-bold" style="font-size:18px;color:var(--gold-bright);margin:0;">Archivia in una Città</h2></div><button class="theme-toggle" style="width:38px;height:38px;">' + ICON.x + '</button>';
-  head.querySelector('button').onclick = function() { back.remove(); };
-  back.onclick = function(e) { if (e.target === back) back.remove(); };
-  panel.appendChild(head);
-  var mbody = document.createElement('div'); mbody.className = 'modal-body';
-  var desc = document.createElement('p');
-  desc.style.cssText = 'font-family:\'EB Garamond\',serif;font-size:15px;color:var(--text-muted);margin-bottom:1rem;';
-  desc.innerHTML = 'Archivia <strong style="color:var(--text-strong);">' + escapeHtml(npc.nome || '(senza nome)') + '</strong> nella città:';
-  mbody.appendChild(desc);
-  var sel = document.createElement('select'); sel.className = 'field'; sel.style.marginBottom = '1rem';
-  cities.forEach(function(c, i) {
-    var o = document.createElement('option'); o.value = i; o.textContent = c.label; sel.appendChild(o);
-  });
-  mbody.appendChild(sel);
-  var confirmBtn = document.createElement('button'); confirmBtn.className = 'btn-gold';
-  confirmBtn.style.cssText = 'width:100%;justify-content:center;';
-  confirmBtn.textContent = '📦 Archivia qui';
-  confirmBtn.onclick = function() {
-    var chosen = cities[parseInt(sel.value)]; if (!chosen) return;
-    var snapshot = JSON.parse(JSON.stringify(npc));
-    if (!chosen.city.npcChiave) chosen.city.npcChiave = [];
-    chosen.city.npcChiave.push(snapshot);
-    state.personaggi = state.personaggi.filter(function(p) { return p._id !== npc._id; });
-    fbSaveWorldbuilding(); fbSavePersonaggi(); saveToStorage();
-    notify('"' + escapeHtml(npc.nome || 'NPC') + '" archiviato in ' + escapeHtml(chosen.city.nome) + '.');
-    back.remove(); renderMain();
-  };
-  mbody.appendChild(confirmBtn);
-  panel.appendChild(mbody); back.appendChild(panel); document.body.appendChild(back);
+  notify('Modulo Archivio Campagne non disponibile.', 'err');
 }
 
 function _snapshotNpc() {
@@ -17003,9 +16978,13 @@ function renderGeneratore() {
   ctrl.appendChild(resetBtn);
 
   /* Bottone ARCHIVIO */
+  var _npcCounts = (typeof window.rsGetNpcArchiveCounts === 'function')
+    ? window.rsGetNpcArchiveCounts()
+    : { available: state.personaggi.length, archived: 0, total: state.personaggi.length };
   var archBtn = document.createElement('button');
+  archBtn.id = 'npc-archivio-personaggi-btn';
   archBtn.className = 'btn-npc btn-npc-arch';
-  archBtn.innerHTML = ICON.folder + ' Archivio Personaggi (' + state.personaggi.length + ')';
+  archBtn.innerHTML = ICON.folder + ' Archivio Personaggi (' + _npcCounts.available + ')';
   archBtn.onclick = function() { state.archivioVisible = !state.archivioVisible; renderMain(); };
   ctrl.appendChild(archBtn);
 
@@ -17041,14 +17020,41 @@ function renderGeneratore() {
     /* ---- VISTA ARCHIVIO ---- */
     var archPanel = document.createElement('div');
     archPanel.className = 'npc-sheet';
+    if (typeof window.rsAttachUnarchiveDropZone === 'function') {
+      window.rsAttachUnarchiveDropZone(archPanel);
+    }
+    var showArchInMain = (typeof window.rsGetShowArchivedInMain === 'function') && window.rsGetShowArchivedInMain();
+    var visiblePersonaggi = state.personaggi.filter(function(p) {
+      if (!p) return false;
+      if (showArchInMain) return true;
+      var cid = (typeof window.rsGetNpcCampaignId === 'function' && p._id) ? window.rsGetNpcCampaignId(p._id) : '';
+      return !cid;
+    });
     var archHead = document.createElement('div');
     archHead.className = 'npc-sheet-header';
-    archHead.innerHTML =
-      '<div class="npc-sheet-header-left">' + ICON.folder +
-      '<div class="npc-sheet-title">Archivio Personaggi</div></div>' +
-      '<span style="font-family:\'Cinzel\',serif;font-size:8.5px;color:var(--gold-dim);letter-spacing:0.15em;">' +
-      state.personaggi.length + ' salvati</span>';
+    var archHeadLeft = document.createElement('div');
+    archHeadLeft.className = 'npc-sheet-header-left';
+    archHeadLeft.innerHTML = ICON.folder + '<div class="npc-sheet-title">Archivio Personaggi</div>';
+    archHead.appendChild(archHeadLeft);
+
+    var archHeadRight = document.createElement('div');
+    archHeadRight.style.cssText = 'display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;';
+    if (_npcCounts.archived > 0 && typeof window.rsToggleShowArchivedInMain === 'function') {
+      var showArchBtn = document.createElement('button');
+      showArchBtn.type = 'button';
+      showArchBtn.style.cssText = 'font-family:\'Inter\',sans-serif;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;cursor:pointer;border:1px solid rgba(255,230,160,0.45);background:' + (showArchInMain ? 'rgba(255,230,160,0.22)' : 'rgba(0,0,0,0.25)') + ';color:var(--gold-bright);';
+      showArchBtn.textContent = (showArchInMain ? '✓ Archiviati visibili (' : '📦 Mostra archiviati (') + _npcCounts.archived + ')';
+      showArchBtn.title = 'Mostra o nascondi anche gli NPC già archiviati nelle campagne';
+      showArchBtn.onclick = function() { window.rsToggleShowArchivedInMain(); renderMain(); };
+      archHeadRight.appendChild(showArchBtn);
+    }
+    var countSpan = document.createElement('span');
+    countSpan.style.cssText = 'font-family:\'Cinzel\',serif;font-size:8.5px;color:var(--gold-bright);letter-spacing:0.15em;';
+    countSpan.textContent = _npcCounts.available + ' disponibili';
+    archHeadRight.appendChild(countSpan);
+    archHead.appendChild(archHeadRight);
     archPanel.appendChild(archHead);
+
     var archBody = document.createElement('div');
     archBody.className = 'npc-sheet-body';
     if (state.personaggi.length === 0) {
@@ -17056,10 +17062,15 @@ function renderGeneratore() {
       empty.className = 'archivio-empty';
       empty.textContent = 'Nessun personaggio salvato. Compila o genera una scheda, poi premi "Salva in Archivio".';
       archBody.appendChild(empty);
+    } else if (visiblePersonaggi.length === 0) {
+      var allArchEmpty = document.createElement('div');
+      allArchEmpty.className = 'archivio-empty';
+      allArchEmpty.textContent = 'Tutti i personaggi (' + _npcCounts.archived + ') sono archiviati nelle campagne a destra. Clicca una campagna per aprirli o trascinali qui per riportarli nell\'elenco generale.';
+      archBody.appendChild(allArchEmpty);
     } else {
       /* Raggruppa per città */
       var byCity = {};
-      state.personaggi.forEach(function(p) {
+      visiblePersonaggi.forEach(function(p) {
         var city = (p.citta && p.citta.trim()) ? p.citta.trim() : '— Senza città —';
         if (!byCity[city]) byCity[city] = [];
         byCity[city].push(p);
@@ -17085,7 +17096,7 @@ function renderGeneratore() {
         var folderHdr = document.createElement('div');
         folderHdr.style.cssText = 'display:flex;align-items:center;gap:0.4rem;padding:0.3rem 0.5rem;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:3px;cursor:pointer;';
         folderHdr.innerHTML = '<span style="color:var(--gold);font-size:12px;">📁</span>' +
-          '<span style="font-family:\'Cinzel\',serif;font-size:10px;font-weight:700;color:var(--text-strong);flex:1;">' + city + '</span>' +
+          '<span style="font-family:\'Cinzel\',serif;font-size:10px;font-weight:700;color:var(--text-strong);flex:1;">' + escapeHtml(city) + '</span>' +
           '<span style="background:var(--bg-base);border:1px solid var(--border-subtle);border-radius:8px;padding:0 0.35rem;font-family:\'Cinzel\',serif;font-size:9px;color:var(--gold-dim);">' + members.length + '</span>' +
           '<span class="folder-arrow" style="color:var(--text-faint);font-size:10px;">▾</span>';
 
@@ -17108,6 +17119,12 @@ function renderGeneratore() {
           item.className = 'archivio-item';
           item.style.cssText = statusStyle + 'border-radius:0;';
           (function(npc){ item.onclick = function() { caricaNpcDaArchivio(npc); }; })(p);
+
+          var dragGrip = document.createElement('span');
+          dragGrip.className = 'rs-npc-drag-grip';
+          dragGrip.title = 'Trascina su una card campagna a destra per archiviare';
+          dragGrip.textContent = '⋮⋮';
+          item.appendChild(dragGrip);
 
           var thumb = document.createElement('div');
           thumb.className = 'archivio-thumb';
@@ -17135,19 +17152,31 @@ function renderGeneratore() {
           textCol.appendChild(roleEl);
           item.appendChild(textCol);
 
-          var archBtn = document.createElement('button');
-          archBtn.className = 'archivio-del';
-          archBtn.title = 'Archivia in una città del Worldbuilding';
-          archBtn.style.cssText = 'font-size:14px;width:22px;height:22px;';
-          archBtn.textContent = '📦';
-          (function(npc){ archBtn.onclick = function(e) { e.stopPropagation(); archivaNpcInCitta(npc); }; })(p);
-          item.appendChild(archBtn);
+          var campTitle = (typeof window.rsGetNpcCampaignTitle === 'function' && p._id) ? window.rsGetNpcCampaignTitle(p._id) : '';
+          if (campTitle) {
+            var campTag = document.createElement('span');
+            campTag.className = 'rs-arch-camp-tag';
+            campTag.title = 'Archiviato in: ' + campTitle;
+            campTag.textContent = '📦 ' + campTitle;
+            item.appendChild(campTag);
+          }
+
+          var archItemBtn = document.createElement('button');
+          archItemBtn.className = 'archivio-del';
+          archItemBtn.title = campTitle ? ('Sposta da "' + campTitle + '" a un\'altra campagna') : 'Archivia in una campagna del Calendario';
+          archItemBtn.style.cssText = 'font-size:14px;width:22px;height:22px;';
+          archItemBtn.textContent = '📦';
+          (function(npc){ archItemBtn.onclick = function(e) { e.stopPropagation(); archivaNpcInCitta(npc); }; })(p);
+          item.appendChild(archItemBtn);
           var delBtn = document.createElement('button');
           delBtn.className = 'archivio-del';
           delBtn.title = 'Elimina';
           delBtn.innerHTML = ICON.trash;
           (function(pid, pnome){ delBtn.onclick = function(e) { e.stopPropagation(); eliminaNpcDaArchivio(pid, pnome); }; })(p._id, p.nome);
           item.appendChild(delBtn);
+          if (typeof window.rsAttachNpcRowDrag === 'function') {
+            window.rsAttachNpcRowDrag(item, p, '');
+          }
           folderBody.appendChild(item);
         });
 
@@ -17592,6 +17621,12 @@ function renderGeneratore() {
 
 
   grid.appendChild(right);
+  if (typeof window.rsSyncGeneratoreLayout === 'function') {
+    window.rsSyncGeneratoreLayout(section, grid);
+  }
+  if (typeof window.rsBuildNpcCampaignSlot === 'function') {
+    grid.appendChild(window.rsBuildNpcCampaignSlot());
+  }
   section.appendChild(grid);
   wrap.appendChild(section);
   return wrap;
@@ -27138,7 +27173,7 @@ function renderArchivio() {
   return wrap;
 }
 </script>
-<script src="restyle.js?v=rv3-20261219"></script>
+<script src="restyle.js?v=rv3-20261224b"></script>
 <script src="brancalonia.js?v=rv3-20261217"></script>
 <script src="sw5e.js?v=rv3-20261217"></script>
 <script src="baker_street.js?v=rv3-20261217"></script>
