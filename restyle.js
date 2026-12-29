@@ -46,6 +46,7 @@
         { cardId: 'c_equip', title: 'Equipaggiamento', glyph: '🛡️', section: 'emporio' },
         { cardId: 'c_bestiario', title: D ? 'Bestiario' : 'Pet del Party', glyph: '🐉', section: 'bestiario' },
         { cardId: 'c_incantesimi', title: 'Incantesimi', glyph: '✨', section: 'incantesimi' },
+        { cardId: 'c_inc_creati', title: 'Incantesimi Creati', glyph: '🔮', section: 'incantesimi_creati' },
         { cardId: 'c_manuali', title: 'Manuali', glyph: '📚', section: 'libri' }
       ],
       atlante: [
@@ -75,7 +76,7 @@
   }
   var SEC2CAT = {
     razze: 'compendio', razza: 'compendio', classi: 'compendio', classe: 'compendio', sottoclasse: 'compendio',
-    emporio: 'compendio', bestiario: 'compendio', incantesimi: 'compendio', libri: 'compendio',
+    emporio: 'compendio', bestiario: 'compendio', incantesimi: 'compendio', incantesimi_creati: 'compendio', libri: 'compendio',
     mappa: 'atlante', storia: 'atlante', archivio: 'atlante',
     tavolo: 'tavolo', iniziativa: 'tavolo', schedepg: 'tavolo', scheda: 'tavolo', note: 'tavolo',
     calendario: 'master', generatore: 'master', dadi: 'master', caos: 'master',
@@ -224,6 +225,8 @@
       state.companions = {};
     }
     if (sec === 'emporio' && state.section !== 'emporio') state.emporioTab = 'normale';
+    if (sec === 'incantesimi') { state.scSubTab = 'catalogo'; state.scForgeOpen = false; }
+    if (sec === 'incantesimi_creati') { state.scForgeOpen = false; }
     state.section = sec;
     state.sidebarOpen = false;
     closeDrawer();
@@ -378,6 +381,10 @@
     Object.keys(DATA.classes).forEach(function (id) { var d = DATA.classes[id]; if (d && d.name) res.push({ g: 'Classi', t: d.name, go: function () { state.rsClassId = id; rsGo('classe'); } }); });
     Object.keys(DATA.subclasses).forEach(function (id) { var d = DATA.subclasses[id]; if (d && d.name) res.push({ g: 'Sottoclassi', t: d.name, s: (DATA.classes[d.classId] || {}).name || '', go: function () { state.rsSubId = id; state.rsClassId = d.classId; rsGo('sottoclasse'); } }); });
     (state.armi || []).forEach(function (a) { if (a && a.nome) res.push({ g: 'Equipaggiamento', t: a.nome, go: function () { state.search = a.nome; state.emporioTab = 'normale'; rsGo('emporio'); } }); });
+    (state.incantesimiAggiuntivi || []).forEach(function (sp) { if (sp && sp.nome) res.push({ g: 'Incantesimi', t: sp.nome, s: sp.scuola || '', go: function () { state.incSearch = sp.nome; rsGo('incantesimi'); } }); });
+    if (typeof window.scGetApprovedCatalogSpells === 'function') {
+      (window.scGetApprovedCatalogSpells() || []).forEach(function (sp) { if (sp && sp.nome) res.push({ g: 'Incantesimi Creati', t: sp.nome, s: sp.scuola || '', go: function () { state.incSearch = sp.nome; rsGo('incantesimi'); } }); });
+    }
     if (dm()) (state.bestiario || []).forEach(function (b) { if (b && b.nome) res.push({ g: 'Bestiario', t: b.nome, go: function () { state.bestSearch = b.nome; rsGo('bestiario'); } }); });
     return res;
   }
@@ -1993,6 +2000,7 @@
       if (sec === 'razza') return renderDoc('races');
       if (sec === 'classe') return renderDoc('classes');
       if (sec === 'sottoclasse') return renderDoc('subclasses');
+      if (sec === 'incantesimi_creati' && typeof window.scRenderCreatedSpellsPage === 'function') return window.scRenderCreatedSpellsPage();
     } catch (e) {
       return h('div', { style: 'padding:2rem;color:#ff9c9c;font-family:monospace;font-size:13px;', html: '<b>Errore pagina:</b><pre>' + esc(String(e && e.stack || e)) + '</pre>' });
     }

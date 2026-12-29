@@ -2098,3 +2098,1557 @@ body.rs-npc-dragging-active .rs-npc-camp-card {
   background: rgba(212, 175, 55, 0.06);
   border: 1px solid var(--border-subtle);
 }
+
+
+/* ============================================================
+   FORGIA DEGLI INCANTESIMI (Spellcrafting Point-Buy),
+   INCANTESIMI CREATI & IMMAGINI INCANTESIMI
+   ============================================================ */
+
+/* ---------- Subnav Compendio -> Incantesimi ---------- */
+.sc-subnav-bar {
+  padding-top: 1.25rem;
+  padding-bottom: 0.15rem;
+}
+.sc-subnav-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.32rem;
+  border-radius: 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-soft);
+}
+.sc-subnav-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  padding: 0.52rem 1.05rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: 'Cinzel', serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.sc-subnav-tab:hover {
+  color: var(--gold-bright);
+  background: rgba(212, 175, 55, 0.07);
+}
+.sc-subnav-tab.is-active {
+  color: var(--gold-bright);
+  background: rgba(212, 175, 55, 0.14);
+  border-color: var(--border-gold);
+  box-shadow: 0 0 18px rgba(212, 175, 55, 0.14);
+}
+.sc-subnav-count {
+  font-family: 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-main);
+}
+.sc-subnav-pending {
+  font-family: 'Inter', sans-serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(240, 173, 78, 0.2);
+  border: 1px solid rgba(240, 173, 78, 0.55);
+  color: #ffd27d;
+}
+
+/* ---------- Banner Immagine Card / Dettaglio & Fallback Sigillo Scuola ---------- */
+.sc-spell-banner {
+  --sc-primary: #D4AF37;
+  --sc-secondary: #F0CF65;
+  --sc-bg1: #261f10;
+  --sc-bg2: #111115;
+  --sc-glow: rgba(212, 175, 55, 0.35);
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 38%, var(--sc-bg1) 0%, var(--sc-bg2) 85%);
+  border-bottom: 1px solid rgba(212, 175, 55, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sc-spell-banner.is-card {
+  height: 118px;
+}
+.sc-spell-banner.is-detail {
+  height: 184px;
+}
+.sc-spell-banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.55s cubic-bezier(.2,.7,.2,1);
+}
+.sc-inc-card:hover .sc-spell-banner-img,
+.sc-created-card:hover .sc-spell-banner-img {
+  transform: scale(1.05);
+}
+.sc-spell-banner-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 10, 14, 0.10) 20%, rgba(12, 12, 16, 0.88) 100%);
+  pointer-events: none;
+}
+.sc-spell-banner-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sc-primary);
+  filter: drop-shadow(0 0 12px var(--sc-glow));
+  opacity: 0.9;
+  transition: transform 0.45s ease, opacity 0.3s ease;
+}
+.sc-inc-card:hover .sc-spell-banner-fallback,
+.sc-created-card:hover .sc-spell-banner-fallback {
+  transform: scale(1.08) rotate(8deg);
+  opacity: 1;
+}
+.sc-spell-banner-school {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.5rem;
+  z-index: 2;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-family: 'Cinzel', serif;
+  font-size: 9.8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sc-secondary);
+  background: rgba(12, 12, 16, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(4px);
+}
+
+/* ---------- Image Picker (Standard Form + Forgia + Master Modal) ---------- */
+.sc-img-picker {
+  padding: 0.75rem;
+  border-radius: 12px;
+  background: rgba(12, 12, 16, 0.38);
+  border: 1px solid var(--border-subtle);
+}
+.sc-img-picker-row {
+  display: grid;
+  grid-template-columns: 165px minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: center;
+}
+.sc-img-picker-preview {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+}
+.sc-img-picker-preview .sc-spell-banner.is-card {
+  height: 98px;
+}
+.sc-img-picker-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+  min-width: 0;
+}
+.sc-img-picker-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+.sc-file-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 12px;
+  cursor: pointer;
+  margin: 0;
+}
+.sc-img-picker-hint {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-faint);
+}
+@media (max-width: 600px) {
+  .sc-img-picker-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Pulsante Cerchio Magico SVG (3 Anelli Concentrici) ---------- */
+.sc-circle-slot {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.sc-magic-circle-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.72rem;
+  padding: 0.45rem 0.95rem 0.45rem 0.55rem;
+  border-radius: 999px;
+  background: radial-gradient(circle at 28% 50%, rgba(212, 175, 55, 0.20), rgba(18, 18, 22, 0.95) 72%);
+  border: 1px solid var(--border-gold);
+  color: var(--gold-bright);
+  cursor: pointer;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45), 0 0 18px rgba(212, 175, 55, 0.14);
+  transition: transform 0.28s cubic-bezier(.2,.8,.2,1), box-shadow 0.3s ease, border-color 0.25s ease;
+  user-select: none;
+}
+.sc-circle-halo {
+  position: absolute;
+  inset: -5px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(240, 207, 101, 0.26) 0%, transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+.sc-circle-art {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold-bright);
+  filter: drop-shadow(0 0 6px rgba(212, 175, 55, 0.45));
+  transition: transform 0.45s cubic-bezier(.2,.8,.2,1), filter 0.3s ease;
+  flex-shrink: 0;
+}
+.sc-circle-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sc-ring-1,
+.sc-ring-2,
+.sc-ring-3 {
+  transform-origin: 70px 70px;
+}
+.sc-ring-1 {
+  animation: scSpinCW 28s linear infinite;
+}
+.sc-ring-2 {
+  animation: scSpinCCW 19s linear infinite;
+}
+.sc-ring-3 {
+  animation: scSpinCW 12s linear infinite;
+}
+.sc-magic-circle-btn:not(.is-disabled):hover {
+  transform: translateY(-2px) scale(1.025);
+  border-color: #ffe28a;
+  box-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.6),
+    0 0 22px rgba(212, 175, 55, 0.48),
+    0 0 46px rgba(240, 207, 101, 0.25);
+  animation: scDoubleHaloPulse 1.8s ease-in-out infinite;
+}
+.sc-magic-circle-btn:not(.is-disabled):hover .sc-circle-halo {
+  opacity: 1;
+}
+.sc-magic-circle-btn:not(.is-disabled):hover .sc-circle-art {
+  transform: rotate(28deg) scale(1.08);
+  filter: drop-shadow(0 0 10px rgba(240, 207, 101, 0.85)) drop-shadow(0 0 20px rgba(212, 175, 55, 0.55));
+}
+.sc-magic-circle-btn:not(.is-disabled):hover .sc-ring-1 {
+  animation-duration: 7s;
+}
+.sc-magic-circle-btn:not(.is-disabled):hover .sc-ring-2 {
+  animation-duration: 5s;
+}
+.sc-magic-circle-btn:not(.is-disabled):hover .sc-ring-3 {
+  animation-duration: 3.2s;
+}
+.sc-circle-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  line-height: 1.18;
+}
+.sc-circle-eyebrow {
+  font-size: 9.2px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+  opacity: 0.9;
+}
+.sc-circle-title {
+  font-family: 'Cinzel', serif;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-strong);
+  letter-spacing: 0.04em;
+}
+.sc-circle-badge {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f0cf65, #b88a1e);
+  color: #12100b;
+  font-family: 'Cinzel', serif;
+  font-size: 12.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 12px rgba(212, 175, 55, 0.5);
+}
+.sc-circle-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 8px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: #141210;
+  border: 1px solid var(--border-gold);
+  color: var(--gold-bright);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 40;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+.sc-magic-circle-btn:hover .sc-circle-tooltip,
+.sc-magic-circle-btn:focus-visible .sc-circle-tooltip {
+  opacity: 1;
+  transform: translateY(0);
+}
+.sc-magic-circle-btn.is-disabled {
+  cursor: not-allowed;
+  border-color: rgba(212, 175, 55, 0.2);
+  background: rgba(22, 22, 26, 0.78);
+  box-shadow: none;
+}
+.sc-magic-circle-btn.is-disabled .sc-circle-art,
+.sc-magic-circle-btn.is-disabled .sc-circle-meta {
+  opacity: 0.45;
+  filter: grayscale(0.55);
+}
+.sc-magic-circle-btn.is-disabled .sc-circle-badge {
+  background: rgba(120, 120, 126, 0.35);
+  color: var(--text-muted);
+  box-shadow: none;
+}
+
+/* ---------- Portale Arcano d'Ingresso (~1.4s) ---------- */
+.sc-portal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3500;
+  background: radial-gradient(circle at center, rgba(36, 26, 10, 0.94) 0%, rgba(7, 7, 10, 0.98) 72%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: opacity 0.3s ease;
+}
+.sc-portal-core {
+  width: min(440px, 78vw);
+  height: min(440px, 78vw);
+  color: #f5d778;
+  filter: drop-shadow(0 0 22px rgba(212, 175, 55, 0.75)) drop-shadow(0 0 55px rgba(212, 175, 55, 0.35));
+  animation: scPortalExpand 0.92s cubic-bezier(.16,.84,.26,1) forwards;
+}
+.sc-portal-core .sc-circle-svg.is-portal circle,
+.sc-portal-core .sc-circle-svg.is-portal rect,
+.sc-portal-core .sc-circle-svg.is-portal polygon {
+  stroke-dasharray: 420;
+  stroke-dashoffset: 420;
+  animation: scIgniteRunes 0.88s ease-out forwards;
+}
+.sc-portal-core .sc-ring-1 { animation: scSpinCW 4.2s cubic-bezier(.2,.7,.2,1) infinite; }
+.sc-portal-core .sc-ring-2 { animation: scSpinCCW 3.2s cubic-bezier(.2,.7,.2,1) infinite; }
+.sc-portal-core .sc-ring-3 { animation: scSpinCW 2.4s cubic-bezier(.2,.7,.2,1) infinite; }
+
+.sc-portal-overlay.is-aligning .sc-ring-1,
+.sc-portal-overlay.is-aligning .sc-ring-2,
+.sc-portal-overlay.is-aligning .sc-ring-3 {
+  animation-play-state: paused;
+  transform: rotate(0deg);
+  transition: transform 0.24s ease-out;
+}
+.sc-portal-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(255, 232, 158, 0.88) 0%, rgba(212, 175, 55, 0.28) 42%, transparent 75%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+.sc-portal-overlay.is-aligning .sc-portal-flash {
+  opacity: 1;
+}
+.sc-portal-overlay.is-dissolving {
+  opacity: 0;
+  pointer-events: none;
+}
+.sc-portal-caption {
+  margin-top: 1.5rem;
+  font-family: 'Cinzel', serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  text-shadow: 0 0 18px rgba(212, 175, 55, 0.65);
+}
+
+/* ---------- Forgia degli Incantesimi (Sfondo Vivente & 2 Colonne) ---------- */
+.sc-forge-wrap {
+  position: relative;
+  min-height: calc(100vh - 60px);
+  padding: 1.4rem 1.4rem 4.5rem;
+  overflow: hidden;
+}
+.sc-forge-ambient {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+.sc-ambient-circle {
+  position: absolute;
+  color: var(--gold);
+  opacity: 0.055;
+}
+.sc-ambient-c1 {
+  width: 760px;
+  height: 760px;
+  top: -180px;
+  right: -190px;
+  animation: scSpinCW 110s linear infinite;
+}
+.sc-ambient-c2 {
+  width: 640px;
+  height: 640px;
+  bottom: -180px;
+  left: -170px;
+  animation: scSpinCCW 140s linear infinite;
+}
+.sc-ambient-motes {
+  position: absolute;
+  inset: 0;
+}
+.sc-mote {
+  position: absolute;
+  bottom: -12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffe89c 0%, #d4af37 70%, transparent 100%);
+  box-shadow: 0 0 8px rgba(240, 207, 101, 0.65);
+  opacity: 0;
+  animation: scFloatMote var(--mote-dur, 14s) linear var(--mote-delay, 0s) infinite;
+}
+
+.sc-forge-topbar,
+.sc-forge-grid {
+  position: relative;
+  z-index: 1;
+  max-width: 1380px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.sc-forge-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-bottom: 1.15rem;
+  margin-bottom: 1.35rem;
+  border-bottom: 1px solid var(--border-soft);
+}
+.sc-forge-heading {
+  flex: 1;
+  min-width: 220px;
+}
+.sc-forge-eyebrow {
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.sc-forge-title {
+  font-family: 'Cinzel', serif;
+  font-size: clamp(1.4rem, 2.5vw, 2rem);
+  font-weight: 800;
+  color: var(--text-strong);
+  margin: 0.15rem 0 0;
+}
+.sc-forge-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.sc-uses-pill {
+  padding: 0.38rem 0.85rem;
+  border-radius: 999px;
+  background: rgba(212, 175, 55, 0.12);
+  border: 1px solid var(--border-gold);
+  color: var(--gold-bright);
+  font-size: 12.5px;
+}
+
+.sc-forge-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(340px, 0.92fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.sc-forge-col-left {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  animation: scStaggerIn 0.48s cubic-bezier(.2,.8,.2,1) 0.04s both;
+}
+.sc-forge-col-right {
+  animation: scStaggerIn 0.52s cubic-bezier(.2,.8,.2,1) 0.16s both;
+}
+.sc-forge-sticky {
+  position: sticky;
+  top: 70px;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+@media (max-width: 1024px) {
+  .sc-forge-grid {
+    grid-template-columns: 1fr;
+  }
+  .sc-forge-sticky {
+    position: static;
+  }
+}
+
+/* Sezioni controlli sinistra */
+.sc-cfg-section {
+  padding: 1.2rem 1.3rem;
+  border-radius: 16px;
+  background: var(--bg-panel-glass, rgba(28, 28, 33, 0.86));
+  border: 1px solid var(--border-soft);
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(8px);
+}
+.sc-cfg-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.95rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.sc-cfg-step {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(212, 175, 55, 0.14);
+  border: 1px solid var(--border-gold);
+  color: var(--gold-bright);
+  font-family: 'Cinzel', serif;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sc-cfg-title {
+  margin: 0;
+  font-family: 'Cinzel', serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.sc-cfg-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+.sc-field-group {
+  margin-bottom: 0.8rem;
+}
+.sc-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.sc-three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.sc-four-col {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+@media (max-width: 720px) {
+  .sc-two-col,
+  .sc-three-col,
+  .sc-four-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sc-subpanel {
+  padding: 0.85rem;
+  border-radius: 12px;
+  background: rgba(12, 12, 16, 0.42);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 0.8rem;
+}
+.sc-comp-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.48rem;
+}
+.sc-toggle-chip {
+  padding: 0.45rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-base);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.sc-toggle-chip.is-sm {
+  padding: 0.32rem 0.72rem;
+  font-size: 12px;
+}
+.sc-toggle-chip:hover {
+  border-color: var(--border-gold);
+  color: var(--text-strong);
+}
+.sc-toggle-chip.is-on {
+  background: rgba(212, 175, 55, 0.16);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+  box-shadow: 0 0 14px rgba(212, 175, 55, 0.18);
+}
+.sc-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 13px;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.sc-inline-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--gold);
+}
+.sc-mini-hint {
+  font-size: 11.5px;
+  color: #ffb870;
+  margin-top: 0.3rem;
+}
+.sc-calc-readout {
+  margin-top: 0.65rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 9px;
+  background: rgba(212, 175, 55, 0.08);
+  border: 1px solid rgba(212, 175, 55, 0.22);
+  font-size: 12.5px;
+  color: var(--text-main);
+  line-height: 1.45;
+}
+.sc-calc-readout b {
+  color: var(--gold-bright);
+}
+
+/* Preset Effetti & Difetti */
+.sc-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0.45rem;
+}
+.sc-preset-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.46rem 0.72rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  color: var(--text-main);
+  font-size: 12.2px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.sc-preset-chip b {
+  font-family: 'Cinzel', serif;
+  font-size: 11.5px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.sc-preset-chip.is-pos b {
+  color: #ffd97d;
+  background: rgba(212, 175, 55, 0.14);
+}
+.sc-preset-chip.is-neg b {
+  color: #9be7ff;
+  background: rgba(92, 214, 255, 0.12);
+}
+.sc-preset-chip:hover {
+  border-color: var(--border-gold);
+}
+.sc-preset-chip.is-pos.is-on {
+  background: rgba(212, 175, 55, 0.16);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+.sc-preset-chip.is-neg.is-on {
+  background: rgba(92, 214, 255, 0.13);
+  border-color: rgba(92, 214, 255, 0.65);
+  color: #d6f5ff;
+}
+
+.sc-custom-fx-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px auto;
+  gap: 0.5rem;
+}
+@media (max-width: 680px) {
+  .sc-custom-fx-add {
+    grid-template-columns: 1fr;
+  }
+}
+.sc-custom-fx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+}
+.sc-custom-fx-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 8px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+}
+.sc-custom-fx-txt {
+  flex: 1;
+  color: var(--text-main);
+}
+.sc-custom-fx-cost {
+  font-weight: 700;
+  color: var(--gold-bright);
+  font-size: 11.5px;
+}
+
+/* ---------- Barra Budget Punti Live (Verde -> Ambra -> Rosso Pulsante) ---------- */
+.sc-budget-card {
+  padding: 1rem 1.15rem;
+  border-radius: 16px;
+  background: var(--bg-panel-glass, rgba(28, 28, 33, 0.9));
+  border: 1px solid var(--border-gold);
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.sc-budget-card.is-pulsing {
+  animation: scBudgetImpulse 0.42s ease-out;
+}
+.sc-budget-card.state-over {
+  border-color: rgba(255, 82, 82, 0.85);
+  animation: scOverBudgetPulse 1.5s ease-in-out infinite;
+}
+.sc-budget-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+.sc-budget-lbl {
+  font-family: 'Cinzel', serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.sc-budget-nums {
+  font-family: 'Cinzel', serif;
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--text-strong);
+}
+.sc-budget-card.state-over .sc-budget-nums {
+  color: #ff7b7b;
+}
+.sc-budget-track {
+  height: 11px;
+  border-radius: 999px;
+  background: rgba(10, 10, 14, 0.72);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+.sc-budget-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #27ae60, #58d68d);
+  transition: width 0.32s cubic-bezier(.2,.8,.2,1), background 0.32s ease;
+}
+.sc-budget-card.state-amber .sc-budget-fill {
+  background: linear-gradient(90deg, #c99b26, #f5b041);
+}
+.sc-budget-card.state-over .sc-budget-fill {
+  background: linear-gradient(90deg, #c0392b, #ff5252);
+}
+.sc-budget-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 0.42rem;
+}
+.sc-breakdown-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+  margin-top: 0.65rem;
+}
+.sc-bd-empty {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  font-style: italic;
+}
+.sc-bd-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.sc-bd-pill.is-pos {
+  background: rgba(212, 175, 55, 0.14);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  color: var(--gold-bright);
+}
+.sc-bd-pill.is-neg {
+  background: rgba(92, 214, 255, 0.11);
+  border: 1px solid rgba(92, 214, 255, 0.35);
+  color: #b8f0ff;
+}
+
+.sc-warnings-host {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+}
+.sc-warning-banner {
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.42;
+  font-weight: 600;
+}
+.sc-warning-banner.is-warn {
+  background: rgba(243, 156, 18, 0.14);
+  border: 1px solid rgba(243, 156, 18, 0.5);
+  color: #ffd082;
+}
+.sc-warning-banner.is-danger {
+  background: rgba(231, 76, 60, 0.16);
+  border: 1px solid rgba(255, 99, 84, 0.6);
+  color: #ff9e96;
+}
+
+/* ---------- Anteprima Live + Sigillo Reattivo Scuola + Consacrazione ---------- */
+.sc-preview-stage {
+  --sigil-primary: #D4AF37;
+  --sigil-secondary: #F0CF65;
+  --sigil-glow: rgba(212, 175, 55, 0.38);
+  --sigil-speed: 22s;
+  position: relative;
+  padding: 1.15rem 0.65rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sc-preview-sigil {
+  position: absolute;
+  inset: -14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sigil-primary);
+  opacity: 0.28;
+  filter: drop-shadow(0 0 24px var(--sigil-glow));
+  pointer-events: none;
+  z-index: 0;
+  transition: color 0.4s ease, filter 0.4s ease;
+}
+.sc-preview-sigil .sc-school-sigil-svg {
+  width: min(360px, 95%);
+  height: min(360px, 95%);
+  animation: scSpinCW var(--sigil-speed, 22s) linear infinite;
+}
+.sc-preview-card-host {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+}
+.sc-live-card {
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(24, 24, 29, 0.94);
+  border: 1px solid var(--sc-primary, var(--border-gold));
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), 0 0 28px var(--sc-glow, rgba(212, 175, 55, 0.16));
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+}
+[data-theme="light"] .sc-live-card {
+  background: rgba(252, 246, 233, 0.96);
+}
+.sc-live-card-head {
+  padding: 0.9rem 1.1rem 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.sc-live-lvl {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  border: 1px solid var(--border-gold);
+  background: rgba(212, 175, 55, 0.1);
+  padding: 2px 8px;
+  border-radius: 5px;
+  margin-bottom: 0.35rem;
+}
+.sc-live-name {
+  font-family: 'Cinzel', serif;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--text-strong);
+  line-height: 1.2;
+}
+.sc-live-school {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-style: italic;
+  margin-top: 0.2rem;
+}
+.sc-tag-conc,
+.sc-tag-rit {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+.sc-tag-conc {
+  color: #8bc4ff;
+  border: 1px solid rgba(139, 196, 255, 0.45);
+}
+.sc-tag-rit {
+  color: #c8a8ff;
+  border: 1px solid rgba(200, 168, 255, 0.45);
+}
+.sc-class-chip {
+  font-size: 9.8px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+.sc-live-card-body {
+  padding: 0.85rem 1.1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+.sc-live-stat {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  font-size: 13px;
+}
+.sc-live-stat-k {
+  min-width: 82px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.sc-live-stat-v {
+  color: var(--text-main);
+}
+.sc-live-desc {
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 13.2px;
+  line-height: 1.6;
+  color: var(--text-main);
+  white-space: pre-line;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.sc-live-higher {
+  margin-top: 0.4rem;
+  font-size: 12.2px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.sc-live-higher b {
+  color: var(--gold);
+}
+
+/* Rituale di Consacrazione al Salvataggio */
+.sc-consecration-rings {
+  position: absolute;
+  width: 340px;
+  height: 340px;
+  color: #ffe28a;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+.sc-consecration-flash {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  background: radial-gradient(circle, rgba(255, 235, 163, 0.92) 0%, rgba(212, 175, 55, 0.35) 50%, transparent 78%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+.sc-consecrated-seal {
+  position: absolute;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1.35rem;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(30, 22, 10, 0.97), rgba(16, 13, 8, 0.98));
+  border: 2px solid #f0cf65;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.8), 0 0 32px rgba(240, 207, 101, 0.55);
+  opacity: 0;
+  transform: scale(0.75);
+  pointer-events: none;
+}
+.sc-seal-icon {
+  font-size: 28px;
+  color: #ffe28a;
+  text-shadow: 0 0 14px rgba(240, 207, 101, 0.8);
+}
+.sc-seal-title {
+  font-family: 'Cinzel', serif;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffe89e;
+  letter-spacing: 0.06em;
+}
+.sc-seal-sub {
+  font-size: 12px;
+  color: var(--gold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.sc-preview-stage.is-consecrating .sc-consecration-rings {
+  animation: scRingsConverge 0.85s cubic-bezier(.2,.8,.2,1) forwards;
+}
+.sc-preview-stage.is-consecrating .sc-consecration-flash {
+  animation: scGoldenFlash 0.95s ease-out 0.35s forwards;
+}
+.sc-preview-stage.is-consecrating .sc-consecrated-seal {
+  animation: scSealAppear 0.5s cubic-bezier(.18,.89,.32,1.25) 0.55s forwards;
+}
+
+.sc-forge-submit-btn {
+  width: 100%;
+  padding: 0.9rem 1.25rem;
+  border-radius: 14px;
+  border: 1px solid #f5d778;
+  background: linear-gradient(135deg, #d4af37 0%, #9e7818 100%);
+  color: #120f08;
+  font-family: 'Cinzel', serif;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 8px 26px rgba(212, 175, 55, 0.32);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, filter 0.2s ease;
+}
+.sc-forge-submit-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+  box-shadow: 0 12px 32px rgba(212, 175, 55, 0.48);
+}
+.sc-forge-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* ---------- Pannello Master Permessi & Schermata Incantesimi Creati ---------- */
+.sc-dm-perms-panel {
+  margin: 0 0 1.35rem;
+  padding: 0.95rem 1.15rem;
+  border-radius: 14px;
+  border: 1px solid var(--border-gold);
+}
+.sc-dm-perms-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.sc-dm-perms-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.sc-dm-perms-ico {
+  font-size: 22px;
+  color: var(--gold-bright);
+}
+.sc-dm-perms-title {
+  font-family: 'Cinzel', serif;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--gold-bright);
+  letter-spacing: 0.05em;
+}
+.sc-dm-perms-sub {
+  font-size: 11.8px;
+  color: var(--text-muted);
+}
+.sc-dm-perms-body {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.sc-dm-perms-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+  gap: 0.6rem;
+}
+.sc-dm-perm-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+}
+.sc-dm-perm-name-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.sc-dm-perm-name {
+  font-family: 'Cinzel', serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.sc-dm-role-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: 'Cinzel', serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.sc-dm-role-tag.is-pg {
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+}
+.sc-dm-role-tag.is-codm {
+  color: var(--gold-bright);
+  background: rgba(212, 175, 55, 0.14);
+  border: 1px solid var(--border-gold);
+}
+.sc-dm-role-tag.is-pending {
+  color: #ffb74d;
+  background: rgba(255, 183, 77, 0.12);
+  border: 1px solid rgba(255, 183, 77, 0.45);
+}
+.sc-dm-perm-user small {
+  display: block;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  margin-top: 1px;
+}
+.sc-dm-perm-ctrls {
+  display: flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+.sc-dm-perm-input {
+  width: 56px !important;
+  text-align: center;
+  padding: 0.25rem 0.35rem !important;
+  font-weight: 700;
+}
+.sc-dm-step-btn {
+  padding: 0.25rem 0.55rem !important;
+  font-size: 12px !important;
+  min-width: 34px;
+}
+.sc-dm-quick-add {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+
+/* Pagina Incantesimi Creati */
+.sc-created-page {
+  padding-top: 1.25rem;
+  padding-bottom: 4rem;
+}
+.sc-created-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.2rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+.sc-created-title {
+  font-family: 'Cinzel', serif;
+  font-size: clamp(1.5rem, 2.8vw, 2.2rem);
+  font-weight: 800;
+  color: var(--text-strong);
+  margin: 0.2rem 0;
+}
+.sc-created-sub {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.sc-created-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  padding: 0.85rem 1rem;
+  margin-bottom: 1.25rem;
+}
+.sc-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.sc-filter-pill {
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-base);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.sc-filter-pill:hover {
+  color: var(--gold-bright);
+  border-color: var(--border-gold);
+}
+.sc-filter-pill.is-active {
+  background: rgba(212, 175, 55, 0.16);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+.sc-created-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(335px, 1fr));
+  gap: 1.2rem;
+}
+.sc-created-card {
+  padding: 0 !important;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  transition: transform 0.2s ease, box-shadow 0.25s ease, border-color 0.2s ease;
+}
+.sc-created-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+}
+.sc-created-card.st-approved {
+  border-color: rgba(88, 214, 141, 0.42);
+}
+.sc-created-card.st-rejected {
+  border-color: rgba(255, 99, 84, 0.36);
+  opacity: 0.88;
+}
+.sc-created-card.is-fresh {
+  box-shadow: 0 0 0 2px var(--gold-bright), 0 0 34px rgba(240, 207, 101, 0.42);
+}
+.sc-created-card-head {
+  padding: 0.85rem 1.15rem 0.65rem;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+}
+.sc-created-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.38rem;
+}
+.sc-status-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.sc-status-badge.st-pending {
+  background: rgba(243, 156, 18, 0.16);
+  border: 1px solid rgba(243, 156, 18, 0.55);
+  color: #ffd082;
+}
+.sc-status-badge.st-approved {
+  background: rgba(46, 204, 113, 0.16);
+  border: 1px solid rgba(46, 204, 113, 0.55);
+  color: #82e0aa;
+}
+.sc-status-badge.st-rejected {
+  background: rgba(231, 76, 60, 0.16);
+  border: 1px solid rgba(231, 76, 60, 0.55);
+  color: #ff9e96;
+}
+.sc-pt-badge {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+}
+.sc-over-badge {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ff9e96;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgba(231, 76, 60, 0.16);
+  border: 1px solid rgba(231, 76, 60, 0.55);
+}
+.sc-created-card-body {
+  padding: 0.8rem 1.15rem 0.95rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  cursor: pointer;
+}
+.sc-created-excerpt {
+  margin-top: 0.45rem;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sc-master-note {
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  background: rgba(212, 175, 55, 0.10);
+  border-left: 3px solid var(--gold);
+  font-size: 12px;
+  color: var(--text-main);
+}
+.sc-dm-warn-summary {
+  margin-top: 0.4rem;
+  font-size: 11.2px;
+  color: #ffb870;
+}
+.sc-created-card-foot {
+  padding: 0.55rem 1.15rem;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+/* Modali Spellcrafting */
+.sc-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2400;
+  background: rgba(0, 0, 0, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.sc-modal-panel {
+  width: min(500px, 96vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 1.3rem 1.45rem;
+  border-radius: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-gold);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.7);
+}
+.sc-modal-panel.is-wide {
+  width: min(680px, 96vw);
+}
+.sc-modal-title {
+  font-family: 'Cinzel', serif;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--gold-bright);
+  margin: 0 0 0.85rem;
+}
+.sc-modal-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+/* ---------- Keyframes ---------- */
+@keyframes scSpinCW {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes scSpinCCW {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes scDoubleHaloPulse {
+  0%, 100% {
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6), 0 0 18px rgba(212, 175, 55, 0.42), 0 0 38px rgba(240, 207, 101, 0.18);
+  }
+  50% {
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.65), 0 0 28px rgba(240, 207, 101, 0.72), 0 0 58px rgba(212, 175, 55, 0.36);
+  }
+}
+@keyframes scPortalExpand {
+  0% { transform: scale(0.18) rotate(-40deg); opacity: 0; }
+  65% { transform: scale(1.05) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+@keyframes scIgniteRunes {
+  0% { stroke-dashoffset: 420; }
+  100% { stroke-dashoffset: 0; }
+}
+@keyframes scStaggerIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes scFloatMote {
+  0% { transform: translateY(0) translateX(0) scale(0.7); opacity: 0; }
+  15% { opacity: 0.55; }
+  75% { opacity: 0.35; }
+  100% { transform: translateY(-88vh) translateX(18px) scale(1.15); opacity: 0; }
+}
+@keyframes scBudgetImpulse {
+  0% { box-shadow: 0 0 0 0 rgba(240, 207, 101, 0.65); }
+  100% { box-shadow: 0 0 24px 6px rgba(240, 207, 101, 0); }
+}
+@keyframes scOverBudgetPulse {
+  0%, 100% { box-shadow: 0 0 12px rgba(255, 82, 82, 0.28); }
+  50% { box-shadow: 0 0 26px rgba(255, 82, 82, 0.62); }
+}
+@keyframes scRingsConverge {
+  0% { opacity: 0.95; transform: scale(1.22) rotate(0deg); }
+  70% { opacity: 1; transform: scale(0.32) rotate(140deg); }
+  100% { opacity: 0; transform: scale(0.08) rotate(200deg); }
+}
+@keyframes scGoldenFlash {
+  0% { opacity: 0; }
+  30% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+@keyframes scSealAppear {
+  0% { opacity: 0; transform: scale(0.72); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* ---------- Accessibilità: prefers-reduced-motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .sc-ring-1,
+  .sc-ring-2,
+  .sc-ring-3,
+  .sc-ambient-c1,
+  .sc-ambient-c2,
+  .sc-preview-sigil .sc-school-sigil-svg,
+  .sc-magic-circle-btn:not(.is-disabled):hover,
+  .sc-budget-card.is-pulsing,
+  .sc-budget-card.state-over,
+  .sc-forge-col-left,
+  .sc-forge-col-right {
+    animation: none !important;
+    transition: none !important;
+  }
+  .sc-mote {
+    display: none !important;
+  }
+  .sc-preview-stage.is-consecrating .sc-consecrated-seal {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: scale(1) !important;
+  }
+}
