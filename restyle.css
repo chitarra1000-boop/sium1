@@ -4097,24 +4097,28 @@ body.rs-npc-dragging-active .rs-npc-camp-card {
   }
 }
 
-/* Tooltip / Scheda Dettaglio Nodo */
+/* Tooltip / Scheda Dettaglio Nodo (position: fixed anti-loop fuori dal flusso DOM) */
 .fam-tooltip-card {
-  position: absolute;
-  z-index: 30;
-  width: min(365px, calc(100% - 20px));
+  position: fixed;
+  z-index: 2350;
+  width: min(370px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0.95rem 1.05rem;
   border-radius: 14px;
   background: rgba(20, 20, 25, 0.98);
   border: 1px solid var(--gold);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.75), 0 0 24px rgba(212, 175, 55, 0.22);
-  pointer-events: none;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.78), 0 0 24px rgba(212, 175, 55, 0.22);
+  pointer-events: auto;
 }
 [data-theme="light"] .fam-tooltip-card {
   background: rgba(253, 248, 236, 0.99);
 }
 .fam-tooltip-card.is-pinned {
-  pointer-events: auto;
   border-color: #ffe28a;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.82), 0 0 28px rgba(240, 207, 101, 0.28);
 }
 .fam-tt-head {
   display: flex;
@@ -4338,10 +4342,343 @@ body.rs-npc-dragging-active .rs-npc-camp-card {
   gap: 0.5rem;
   margin-top: 1rem;
 }
-@media (max-width: 600px) {
-  .fam-grid-2,
-  .fam-grid-3 {
+
+/* ---------- Layout Affiancato: Statblock D&D 5e + Skill Tree ---------- */
+.fam-detail-workspace {
+  display: grid;
+  grid-template-columns: 350px minmax(0, 1fr);
+  gap: 1.1rem;
+  align-items: start;
+}
+.fam-tree-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+.content-wrap.regia-split .fam-detail-workspace {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 1500px) {
+  .content-wrap.regia-split .fam-detail-workspace {
+    grid-template-columns: 340px minmax(0, 1fr);
+  }
+}
+@media (max-width: 1060px) {
+  .fam-detail-workspace {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Card Statblock Completo D&D 5e (Tema Scuro/Oro) ---------- */
+.fam-statblock-card {
+  padding: 1.05rem 1.15rem !important;
+  border-radius: 14px;
+  border: 1px solid var(--border-gold);
+  background: linear-gradient(180deg, rgba(34, 26, 20, 0.94), rgba(20, 16, 12, 0.97));
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42);
+}
+[data-theme="light"] .fam-statblock-card {
+  background: linear-gradient(180deg, rgba(253, 246, 228, 0.98), rgba(245, 235, 210, 0.98));
+}
+.fam-statblock-card.is-collapsed .fam-sb-body {
+  display: none;
+}
+.fam-sb-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.18rem;
+}
+.fam-sb-kicker {
+  font-family: 'Cinzel', serif;
+  font-size: 9.8px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fam-accent, var(--gold));
+}
+.fam-sb-toggle {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-size: 11px;
+  cursor: pointer;
+  line-height: 1.4;
+}
+.fam-sb-toggle:hover {
+  color: var(--gold-bright);
+  border-color: var(--border-gold);
+}
+.fam-sb-name {
+  margin: 0;
+  font-family: 'Cinzel', serif;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--gold-bright);
+  line-height: 1.2;
+}
+.fam-sb-meta {
+  margin-top: 0.14rem;
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 14.5px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+.fam-sb-rule {
+  height: 1.5px;
+  margin: 0.62rem 0;
+  background: linear-gradient(90deg, var(--gold), rgba(212, 175, 55, 0.25) 75%, transparent);
+  border: 0;
+}
+.fam-sb-vitals,
+.fam-sb-props {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+.fam-sb-line {
+  font-size: 13.8px;
+  line-height: 1.45;
+  color: var(--text-main);
+}
+.fam-sb-lbl {
+  font-family: 'Cinzel', serif;
+  font-size: 11.2px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--gold-bright);
+}
+.fam-sb-val {
+  color: var(--text-strong);
+}
+.fam-sb-cr-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.85rem;
+}
+.fam-sb-abilities {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.28rem;
+}
+.fam-sb-ab-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.34rem 0.15rem;
+  border-radius: 7px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  text-align: center;
+}
+.fam-sb-ab-lbl {
+  font-family: 'Cinzel', serif;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+}
+.fam-sb-ab-score {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-strong);
+  line-height: 1.2;
+  margin-top: 1px;
+}
+.fam-sb-ab-mod {
+  font-size: 11.8px;
+  font-weight: 600;
+  color: var(--gold-bright);
+  line-height: 1.15;
+}
+.fam-sb-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.fam-sb-section.is-actions {
+  margin-top: 0.72rem;
+}
+.fam-sb-sec-title {
+  font-family: 'Cinzel', serif;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+}
+.fam-sb-sec-title.is-actions {
+  padding-bottom: 0.24rem;
+  border-bottom: 1px solid var(--border-gold);
+}
+.fam-sb-entry {
+  font-size: 13.8px;
+  line-height: 1.52;
+  color: var(--text-main);
+}
+.fam-sb-entry-name {
+  font-weight: 700;
+  font-style: italic;
+  color: var(--text-strong);
+}
+
+/* ---------- Campi Statblock nel Modale Nuovo/Modifica Famiglio ---------- */
+.fam-modal-panel.is-wide {
+  width: min(740px, 96vw);
+  max-height: 90vh;
+  max-height: 90dvh;
+}
+.fam-sb-form-box {
+  margin-top: 0.35rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 12px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-soft);
+}
+.fam-sb-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.65rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.fam-sb-form-heading {
+  font-family: 'Cinzel', serif;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+}
+.fam-sb-form-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gold);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(212, 175, 55, 0.1);
+  border: 1px solid var(--border-subtle);
+}
+.fam-sb-grid-4 {
+  display: grid;
+  grid-template-columns: 1.25fr 0.75fr 1.05fr 1.15fr;
+  gap: 0.6rem;
+}
+.fam-sb-grid-3 {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 0.75fr;
+  gap: 0.6rem;
+}
+.fam-abil-form-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+.fam-abil-form-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.4rem 0.3rem;
+  border-radius: 9px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+.fam-abil-form-lbl {
+  font-family: 'Cinzel', serif;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--gold-bright);
+}
+.fam-abil-num {
+  text-align: center;
+  padding: 0.28rem 0.2rem !important;
+  font-weight: 700;
+  width: 100%;
+}
+.fam-abil-mod-live {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gold);
+}
+.fam-dyn-block {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.fam-dyn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+.fam-dyn-add {
+  padding: 0.26rem 0.68rem !important;
+  font-size: 11.5px !important;
+}
+.fam-dyn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.fam-dyn-empty {
+  font-size: 11.8px;
+  font-style: italic;
+  color: var(--text-faint);
+}
+.fam-dyn-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+  padding: 0.5rem;
+  border-radius: 9px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+.fam-dyn-item-top {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.fam-dyn-item-top .field {
+  flex: 1;
+  min-width: 0;
+}
+.fam-dyn-rm {
+  padding: 0.3rem 0.58rem !important;
+  font-size: 12px !important;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .fam-grid-2,
+  .fam-grid-3,
+  .fam-sb-grid-3 {
+    grid-template-columns: 1fr;
+  }
+  .fam-sb-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fam-abil-form-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 400px) {
+  .fam-sb-grid-4 {
+    grid-template-columns: 1fr;
+  }
+  .fam-sb-abilities {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
