@@ -3687,3 +3687,668 @@ body.rs-npc-dragging-active .rs-npc-camp-card {
     transform: scale(1) !important;
   }
 }
+
+
+/* ============================================================
+   SEZIONE FAMIGLI & ALBERO DELLE ABILITÀ (Bestiario -> Famigli)
+   ============================================================ */
+
+.fam-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 1.25rem;
+}
+.fam-card {
+  --fam-accent: #D4AF37;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 310px;
+  padding: 0 !important;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--border-soft);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+  transition: border-color 0.16s ease, transform 0.18s ease;
+}
+.fam-card:hover {
+  border-color: var(--fam-accent, var(--border-gold));
+  transform: translateY(-2px);
+}
+.fam-card-banner {
+  --fam-accent: #D4AF37;
+  position: relative;
+  width: 100%;
+  height: 132px;
+  overflow: hidden;
+  cursor: pointer;
+  background: radial-gradient(circle at 50% 42%, rgba(212, 175, 55, 0.16), rgba(14, 14, 18, 0.96) 82%);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fam-card-banner.is-hero {
+  height: 100%;
+  min-height: 136px;
+  cursor: default;
+}
+.fam-banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+.fam-banner-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 10, 14, 0.08) 25%, rgba(12, 12, 16, 0.86) 100%);
+  pointer-events: none;
+}
+.fam-banner-emblem,
+.fam-banner-emblem *,
+.fam-banner-glyph {
+  pointer-events: none;
+}
+.fam-banner-emblem {
+  color: var(--fam-accent, var(--gold));
+  opacity: 0.72;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fam-banner-glyph {
+  position: absolute;
+  font-size: 28px;
+  line-height: 1;
+}
+.fam-card-body {
+  padding: 0.95rem 1.15rem 1rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+}
+.fam-card-type {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fam-accent, var(--gold));
+  margin-bottom: 0.2rem;
+}
+.fam-card-name {
+  font-family: 'Cinzel', serif;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--text-strong);
+  line-height: 1.2;
+}
+.fam-card-stats {
+  margin-top: 0.42rem;
+  padding: 0.32rem 0.58rem;
+  border-radius: 7px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  color: var(--gold-bright);
+  font-weight: 600;
+}
+.fam-card-summary {
+  margin: 0.55rem 0 0.75rem;
+  font-size: 13.2px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  flex: 1;
+}
+.fam-card-tree-cta {
+  margin-top: auto;
+  font-family: 'Cinzel', serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--gold-bright);
+}
+.fam-card-foot {
+  padding: 0.5rem 1.15rem;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+/* ---------- Schermata Albero delle Abilità (Skill Tree) ---------- */
+.fam-tree-view {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.fam-tree-topnav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.fam-tree-hero {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 1.2rem;
+  padding: 0 !important;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--border-gold);
+}
+.fam-tree-hero-thumb {
+  border-right: 1px solid var(--border-subtle);
+  min-height: 136px;
+}
+.fam-tree-hero-info {
+  padding: 1rem 1.25rem 1.1rem 0.2rem;
+}
+.fam-eyebrow {
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fam-accent, var(--gold));
+}
+.fam-tree-title {
+  margin: 0.2rem 0 0.45rem;
+  font-family: 'Cinzel', serif;
+  font-size: clamp(1.45rem, 2.5vw, 2rem);
+  font-weight: 800;
+  color: var(--text-strong);
+}
+.fam-stat-strip {
+  display: inline-block;
+  padding: 0.3rem 0.7rem;
+  border-radius: 8px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-soft);
+  font-size: 12.2px;
+  font-weight: 600;
+  color: var(--gold-bright);
+}
+.fam-tree-desc {
+  margin: 0.55rem 0 0;
+  font-size: 13.8px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+@media (max-width: 680px) {
+  .fam-tree-hero {
+    grid-template-columns: 1fr;
+  }
+  .fam-tree-hero-thumb {
+    height: 140px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .fam-tree-hero-info {
+    padding: 0.9rem 1.1rem 1.1rem;
+  }
+}
+
+/* Barra Filtro Classe (Tutti / Tamer / Warlock Catena / Altri PG) */
+.fam-filter-bar {
+  padding: 0.9rem 1.1rem !important;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.fam-seg-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.fam-seg-btn {
+  padding: 0.46rem 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-base);
+  color: var(--text-muted);
+  font-family: 'Cinzel', serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.fam-seg-btn:hover {
+  border-color: var(--border-gold);
+  color: var(--gold-bright);
+}
+.fam-seg-btn.is-active {
+  background: rgba(212, 175, 55, 0.18);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+  box-shadow: 0 0 16px rgba(212, 175, 55, 0.18);
+}
+.fam-rule-banner {
+  font-size: 12.6px;
+  line-height: 1.48;
+  color: var(--text-main);
+  padding: 0.48rem 0.78rem;
+  border-radius: 9px;
+  background: rgba(212, 175, 55, 0.07);
+  border-left: 3px solid var(--gold);
+}
+
+/* Stage Grafico Albero + Linee SVG */
+.fam-tree-stage {
+  position: relative;
+  padding: 1.35rem 1.2rem 1.65rem;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 50% 20%, rgba(212, 175, 55, 0.05), rgba(14, 14, 18, 0.92) 75%);
+  border: 1px solid var(--border-soft);
+  min-height: 440px;
+}
+[data-theme="light"] .fam-tree-stage {
+  background: radial-gradient(ellipse at 50% 20%, rgba(212, 175, 55, 0.10), rgba(246, 238, 220, 0.95) 75%);
+}
+.fam-tree-svg,
+.fam-tree-svg * {
+  pointer-events: none !important;
+}
+.fam-tree-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  overflow: visible;
+}
+.fam-svg-link {
+  fill: none;
+  stroke: rgba(212, 175, 55, 0.34);
+  stroke-width: 2;
+  transition: stroke 0.2s ease, stroke-width 0.2s ease, opacity 0.2s ease;
+}
+.fam-svg-link.is-gold {
+  stroke: #f0cf65;
+  stroke-width: 2.6;
+}
+.fam-svg-link.is-focus {
+  stroke: #ffe58f;
+  stroke-width: 3;
+}
+.fam-svg-link.is-dim {
+  stroke: rgba(140, 140, 148, 0.16);
+  stroke-dasharray: 4 4;
+}
+.fam-svg-dot {
+  fill: rgba(212, 175, 55, 0.65);
+}
+.fam-svg-dot.is-gold,
+.fam-svg-dot.is-focus {
+  fill: #ffe58f;
+}
+.fam-svg-dot.is-dim {
+  fill: rgba(140, 140, 148, 0.22);
+}
+
+.fam-tree-bands {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2.15rem;
+}
+.fam-tier-band {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  min-height: 54px;
+}
+.fam-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(212, 175, 55, 0.10);
+  border: 1px solid var(--border-gold);
+  pointer-events: none;
+}
+.fam-tier-lv {
+  font-family: 'Cinzel', serif;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--gold-bright);
+}
+.fam-tier-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-around;
+  gap: 0.85rem 1.4rem;
+}
+.fam-tier-empty {
+  font-size: 11.5px;
+  font-style: italic;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+/* Nodo Abilità: mostra solo il nome, elegante e pulito */
+.fam-node {
+  position: relative;
+  min-width: 175px;
+  max-width: 265px;
+  padding: 0.68rem 1.2rem;
+  border-radius: 12px;
+  background: var(--bg-card-elevated, #24242b);
+  border: 1.5px solid rgba(212, 175, 55, 0.36);
+  color: var(--text-strong);
+  font-family: 'Cinzel', serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+  transition: transform 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease, opacity 0.2s ease;
+}
+.fam-node:hover,
+.fam-node:focus-visible,
+.fam-node.is-selected {
+  transform: translateY(-2px);
+  border-color: #ffe28a;
+  color: var(--gold-bright);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5), 0 0 18px rgba(212, 175, 55, 0.32);
+  outline: none;
+}
+.fam-node.is-gold-highlight {
+  background: linear-gradient(135deg, rgba(58, 44, 14, 0.94), rgba(28, 24, 16, 0.96));
+  border-color: #f5d36c;
+  color: #ffe89e;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), 0 0 20px rgba(240, 207, 101, 0.35);
+}
+[data-theme="light"] .fam-node.is-gold-highlight {
+  background: linear-gradient(135deg, #fff5d6, #f5e2a8);
+  border-color: #b88a1e;
+  color: #3d2b07;
+}
+.fam-node.is-dimmed {
+  opacity: 0.28;
+  border-color: var(--border-subtle);
+  box-shadow: none;
+}
+.fam-node.is-dimmed:hover {
+  opacity: 0.72;
+}
+
+@media (max-width: 600px) {
+  .fam-tier-band {
+    grid-template-columns: 58px minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+  .fam-node {
+    min-width: 135px;
+    padding: 0.55rem 0.85rem;
+    font-size: 12.2px;
+  }
+}
+
+/* Tooltip / Scheda Dettaglio Nodo */
+.fam-tooltip-card {
+  position: absolute;
+  z-index: 30;
+  width: min(365px, calc(100% - 20px));
+  padding: 0.95rem 1.05rem;
+  border-radius: 14px;
+  background: rgba(20, 20, 25, 0.98);
+  border: 1px solid var(--gold);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.75), 0 0 24px rgba(212, 175, 55, 0.22);
+  pointer-events: none;
+}
+[data-theme="light"] .fam-tooltip-card {
+  background: rgba(253, 248, 236, 0.99);
+}
+.fam-tooltip-card.is-pinned {
+  pointer-events: auto;
+  border-color: #ffe28a;
+}
+.fam-tt-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+.fam-tt-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.3rem;
+}
+.fam-tt-tier {
+  font-family: 'Cinzel', serif;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 5px;
+  color: var(--gold-bright);
+  background: rgba(212, 175, 55, 0.15);
+  border: 1px solid var(--border-gold);
+}
+.fam-tt-act {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+.fam-tt-act.act-passive {
+  color: #a3e4d7;
+  background: rgba(46, 204, 113, 0.14);
+  border: 1px solid rgba(46, 204, 113, 0.4);
+}
+.fam-tt-act.act-action {
+  color: #ffb4a2;
+  background: rgba(231, 76, 60, 0.16);
+  border: 1px solid rgba(231, 76, 60, 0.45);
+}
+.fam-tt-act.act-bonus {
+  color: #ffe08a;
+  background: rgba(243, 156, 18, 0.16);
+  border: 1px solid rgba(243, 156, 18, 0.45);
+}
+.fam-tt-act.act-reaction {
+  color: #b8dcff;
+  background: rgba(92, 174, 255, 0.16);
+  border: 1px solid rgba(92, 174, 255, 0.45);
+}
+.fam-tt-name {
+  font-family: 'Cinzel', serif;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--text-strong);
+  line-height: 1.22;
+}
+.fam-tt-close {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  border-radius: 7px;
+  padding: 2px 7px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.fam-tt-close:hover {
+  color: var(--gold-bright);
+  border-color: var(--border-gold);
+}
+.fam-tt-prereq {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 0.48rem;
+}
+.fam-tt-prereq b {
+  color: var(--gold-bright);
+}
+.fam-tt-desc {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-main);
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.fam-tt-unlocks {
+  margin-top: 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.fam-tt-unlock-title {
+  font-family: 'Cinzel', serif;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 0.1rem;
+}
+.fam-tt-unlock-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0.32rem 0.5rem;
+  border-radius: 7px;
+  font-size: 11.6px;
+  line-height: 1.38;
+}
+.fam-tt-unlock-row.is-ok {
+  background: rgba(212, 175, 55, 0.10);
+  border: 1px solid rgba(212, 175, 55, 0.26);
+  color: var(--text-main);
+}
+.fam-tt-unlock-row.is-no {
+  background: rgba(120, 120, 128, 0.08);
+  border: 1px solid rgba(120, 120, 128, 0.16);
+  color: var(--text-faint);
+}
+.fam-tt-role {
+  font-family: 'Cinzel', serif;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--gold-bright);
+}
+.fam-tt-unlock-row.is-no .fam-tt-role {
+  color: var(--text-muted);
+}
+.fam-tt-dm-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.fam-tt-hint {
+  margin-top: 0.48rem;
+  font-size: 10.8px;
+  font-style: italic;
+  color: var(--text-faint);
+  text-align: right;
+}
+
+/* Modali CRUD Famigli & Nodi */
+.fam-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2450;
+  background: rgba(0, 0, 0, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.fam-modal-panel {
+  width: min(620px, 96vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 1.3rem 1.45rem;
+  border-radius: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-gold);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72);
+}
+.fam-modal-title {
+  font-family: 'Cinzel', serif;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--gold-bright);
+  margin: 0 0 0.9rem;
+}
+.fam-f-row {
+  margin-bottom: 0.72rem;
+}
+.fam-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.fam-grid-3 {
+  display: grid;
+  grid-template-columns: 2fr 0.7fr 0.7fr;
+  gap: 0.7rem;
+  margin-bottom: 0.75rem;
+}
+.fam-img-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  padding: 0.7rem;
+  border-radius: 12px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 0.75rem;
+}
+.fam-img-preview {
+  width: 150px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  flex-shrink: 0;
+}
+.fam-img-preview .fam-card-banner {
+  height: 96px;
+  cursor: default;
+}
+.fam-mini-hint {
+  font-size: 11.2px;
+  color: var(--text-faint);
+}
+.fam-modal-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+@media (max-width: 600px) {
+  .fam-grid-2,
+  .fam-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fam-card,
+  .fam-node,
+  .fam-svg-link {
+    transition: none !important;
+  }
+}

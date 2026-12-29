@@ -5384,7 +5384,7 @@
   }
 
 </style>
-<link rel="stylesheet" href="restyle.css?v=rv3-20261229c">
+<link rel="stylesheet" href="restyle.css?v=rv3-20261229d">
 </head>
 <body>
 
@@ -6419,6 +6419,8 @@ function setupRealtimeListeners() {
 
   // ---- FORGIA DEGLI INCANTESIMI & PERMESSI ----
   if (typeof window.scEnsureListeners === 'function') window.scEnsureListeners();
+  // ---- FAMIGLI & SKILL TREE ----
+  if (typeof window.famEnsureListeners === 'function') window.famEnsureListeners();
 
 }
 
@@ -20085,21 +20087,23 @@ function renderBestiario() {
   header.appendChild(hc); wrap.appendChild(header);
 
   /* ===== TAB BAR ===== */
-  /* Giocatori vedono solo la tab "pet" */
-  if (!isDM()) state.bestTab = 'pet';
+  /* Giocatori vedono le tab "pet" e "famigli" (non "bestiario") */
+  if (!isDM() && state.bestTab !== 'famigli') state.bestTab = 'pet';
+  if (typeof window.famEnsureListeners === 'function') window.famEnsureListeners();
   var tabBar=document.createElement('div');
   tabBar.style.cssText='background:var(--bg-card);border-bottom:1px solid var(--border-subtle);';
   var tabInner=document.createElement('div'); tabInner.className='container-main';
-  tabInner.style.cssText='display:flex;gap:0;padding-top:0;padding-bottom:0;';
+  tabInner.style.cssText='display:flex;gap:0;padding-top:0;padding-bottom:0;overflow-x:auto;';
   var myPetCount = isDM() ? state.pet.length : state.pet.filter(function(p){ return state.currentUser && (p.proprietario||'').toLowerCase()===state.currentUser.username.toLowerCase(); }).length;
+  var famCount = (typeof window.famGetCount === 'function') ? window.famGetCount() : 5;
   var tabDefs = isDM()
-    ? [{id:'bestiario',label:'⚔ Bestiario',count:state.bestiario.length},{id:'pet',label:'🐾 Pet del Party',count:state.pet.length}]
-    : [{id:'pet',label:'🐾 I miei Pet',count:myPetCount}];
+    ? [{id:'bestiario',label:'⚔ Bestiario',count:state.bestiario.length},{id:'pet',label:'🐾 Pet del Party',count:state.pet.length},{id:'famigli',label:'🦊 Famigli',count:famCount,fam:true}]
+    : [{id:'pet',label:'🐾 I miei Pet',count:myPetCount},{id:'famigli',label:'🦊 Famigli',count:famCount,fam:true}];
   tabDefs.forEach(function(t){
     var tb=document.createElement('button'); tb.type='button';
     var isActive=state.bestTab===t.id;
     tb.style.cssText='padding:0.7rem 1.25rem;font-family:\'Cinzel\',serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.12em;border:none;border-bottom:2px solid '+(isActive?'var(--border-gold)':'transparent')+';background:transparent;color:'+(isActive?'var(--gold)':'var(--text-muted)')+';cursor:pointer;white-space:nowrap;';
-    tb.innerHTML=t.label+' <span style="background:var(--bg-base);border:1px solid var(--border-subtle);border-radius:8px;padding:0.05rem 0.4rem;font-size:9px;margin-left:0.3rem;color:var(--text-faint);">'+t.count+'</span>';
+    tb.innerHTML=t.label+' <span'+(t.fam?' data-fam-tab-count="1"':'')+' style="background:var(--bg-base);border:1px solid var(--border-subtle);border-radius:8px;padding:0.05rem 0.4rem;font-size:9px;margin-left:0.3rem;color:var(--text-faint);">'+t.count+'</span>';
     if (!isActive) tb.onclick=function(){ state.bestTab=t.id; renderMain(); };
     tabInner.appendChild(tb);
   });
@@ -20137,6 +20141,12 @@ function renderBestiario() {
     var main=document.createElement('section'); main.className='container-main pb-20';
     var grid=document.createElement('div'); grid.id='bestiario-grid'; main.appendChild(grid); wrap.appendChild(main);
     setTimeout(function(){ updateBestiarioGrid(); },0);
+
+  /* ===== TAB FAMIGLI ===== */
+  } else if (state.bestTab==='famigli') {
+    if (typeof window.famRenderTab === 'function') {
+      wrap.appendChild(window.famRenderTab());
+    }
 
   /* ===== TAB PET ===== */
   } else {
@@ -27362,8 +27372,9 @@ function renderArchivio() {
   return wrap;
 }
 </script>
-<script src="restyle.js?v=rv3-20261229c"></script>
-<script src="spellcrafting.js?v=rv3-20261229c"></script>
+<script src="restyle.js?v=rv3-20261229d"></script>
+<script src="spellcrafting.js?v=rv3-20261229d"></script>
+<script src="familiars.js?v=rv3-20261229d"></script>
 <script src="brancalonia.js?v=rv3-20261217"></script>
 <script src="sw5e.js?v=rv3-20261217"></script>
 <script src="baker_street.js?v=rv3-20261217"></script>
