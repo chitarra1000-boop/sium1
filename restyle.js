@@ -46,7 +46,6 @@
         { cardId: 'c_equip', title: 'Equipaggiamento', glyph: '🛡️', section: 'emporio' },
         { cardId: 'c_bestiario', title: D ? 'Bestiario' : 'Pet del Party', glyph: '🐉', section: 'bestiario' },
         { cardId: 'c_incantesimi', title: 'Incantesimi', glyph: '✨', section: 'incantesimi' },
-        { cardId: 'c_inc_creati', title: 'Incantesimi Creati', glyph: '🔮', section: 'incantesimi_creati' },
         { cardId: 'c_manuali', title: 'Manuali', glyph: '📚', section: 'libri' }
       ],
       atlante: [
@@ -76,7 +75,7 @@
   }
   var SEC2CAT = {
     razze: 'compendio', razza: 'compendio', classi: 'compendio', classe: 'compendio', sottoclasse: 'compendio',
-    emporio: 'compendio', bestiario: 'compendio', incantesimi: 'compendio', incantesimi_creati: 'compendio', libri: 'compendio',
+    emporio: 'compendio', bestiario: 'compendio', incantesimi: 'compendio', libri: 'compendio',
     mappa: 'atlante', storia: 'atlante', archivio: 'atlante',
     tavolo: 'tavolo', iniziativa: 'tavolo', schedepg: 'tavolo', scheda: 'tavolo', note: 'tavolo',
     calendario: 'master', generatore: 'master', dadi: 'master', caos: 'master',
@@ -226,7 +225,6 @@
     }
     if (sec === 'emporio' && state.section !== 'emporio') state.emporioTab = 'normale';
     if (sec === 'incantesimi') { state.scSubTab = 'catalogo'; state.scForgeOpen = false; }
-    if (sec === 'incantesimi_creati') { state.scForgeOpen = false; }
     state.section = sec;
     state.sidebarOpen = false;
     closeDrawer();
@@ -2000,7 +1998,6 @@
       if (sec === 'razza') return renderDoc('races');
       if (sec === 'classe') return renderDoc('classes');
       if (sec === 'sottoclasse') return renderDoc('subclasses');
-      if (sec === 'incantesimi_creati' && typeof window.scRenderCreatedSpellsPage === 'function') return window.scRenderCreatedSpellsPage();
     } catch (e) {
       return h('div', { style: 'padding:2rem;color:#ff9c9c;font-family:monospace;font-size:13px;', html: '<b>Errore pagina:</b><pre>' + esc(String(e && e.stack || e)) + '</pre>' });
     }

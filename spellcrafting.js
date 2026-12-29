@@ -118,8 +118,35 @@
     searchCreated: '',
     editingCustomId: null,
     forgeDraft: null,
-    highlightSpellId: ''
+    highlightSpellId: '',
+    lastSpellsSig: '',
+    lastPermsSig: '',
+    dmPermTimer: null,
+    viewRefreshTimer: null
   };
+
+  function computeCustomSpellsSig(mapObj) {
+    if (!mapObj || typeof mapObj !== 'object') return '';
+    var ks = Object.keys(mapObj).sort();
+    if (!ks.length) return '';
+    var out = [];
+    for (var i = 0; i < ks.length; i++) {
+      var id = ks[i];
+      var s = mapObj[id] || {};
+      out.push(id + ':' + (s.stato || '') + ':' + (s.updatedAt || s.createdAt || 0) + ':' + (s.nome || '') + ':' + (s.img ? s.img.length : 0));
+    }
+    return out.join('|');
+  }
+
+  function computePermsSig(mapObj) {
+    if (!mapObj || typeof mapObj !== 'object') return '';
+    var ks = Object.keys(mapObj).sort();
+    var out = [];
+    for (var i = 0; i < ks.length; i++) {
+      out.push(ks[i] + ':' + parseUsesVal(mapObj[ks[i]]));
+    }
+    return out.join('|');
+  }
 
   function loadLocalCacheOnce() {
     if (_sc.cacheLoaded) return;
@@ -128,14 +155,20 @@
     if (rawP) {
       try {
         var p = JSON.parse(rawP);
-        if (p && typeof p === 'object') _sc.permissions = p;
+        if (p && typeof p === 'object') {
+          _sc.permissions = p;
+          _sc.lastPermsSig = computePermsSig(p);
+        }
       } catch (e) {}
     }
     var rawS = safeLsGet(LS_SPELLS_CACHE);
     if (rawS) {
       try {
         var s = JSON.parse(rawS);
-        if (s && typeof s === 'object') _sc.customSpells = s;
+        if (s && typeof s === 'object') {
+          _sc.customSpells = s;
+          _sc.lastSpellsSig = computeCustomSpellsSig(s);
+        }
       } catch (e) {}
     }
     var rawOpen = safeLsGet(LS_DM_PANEL_OPEN);
@@ -280,11 +313,27 @@
   }
 
   function refreshDmPermPanelsInPlace() {
-    var panels = document.querySelectorAll('.sc-dm-perms-panel');
-    for (var i = 0; i < panels.length; i++) {
-      if (typeof panels[i]._scRepaintPlayers === 'function') {
-        try { panels[i]._scRepaintPlayers(); } catch (e) {}
+    clearTimeout(_sc.dmPermTimer);
+    _sc.dmPermTimer = setTimeout(function () {
+      var panels = document.querySelectorAll('.sc-dm-perms-panel');
+      for (var i = 0; i < panels.length; i++) {
+        if (typeof panels[i]._scRepaintPlayers === 'function') {
+          try { panels[i]._scRepaintPlayers(); } catch (e) {}
+        }
       }
+    }, 90);
+  }
+
+  function syncSubnavBadges() {
+    var cntEls = document.querySelectorAll('[data-sc-created-count]');
+    var pendHosts = document.querySelectorAll('[data-sc-pending-host]');
+    if (!cntEls.length && !pendHosts.length) return;
+    var createdCount = visibleCustomSpellsForCurrentUser().length;
+    var pend = pendingSpellsCount();
+    for (var i = 0; i < cntEls.length; i++) cntEls[i].textContent = String(createdCount);
+    for (var j = 0; j < pendHosts.length; j++) {
+      pendHosts[j].innerHTML = '';
+      if (pend > 0) pendHosts[j].appendChild(h('span', { class: 'sc-subnav-pending', text: pend + ' in attesa' }));
     }
   }
 
@@ -294,14 +343,24 @@
     _sc.listening = true;
     try {
       _db.ref('spellcraftPermissions').on('value', function (snap) {
-        _sc.permissions = snap.val() || {};
+        var nextP = snap.val() || {};
+        var nextSig = computePermsSig(nextP);
+        _sc.permissions = nextP;
         safeLsSet(LS_PERMS_CACHE, JSON.stringify(_sc.permissions));
         syncLivePermBadges();
-        refreshDmPermPanelsInPlace();
+        if (nextSig !== _sc.lastPermsSig) {
+          _sc.lastPermsSig = nextSig;
+          refreshDmPermPanelsInPlace();
+        }
       });
       _db.ref('customSpells').on('value', function (snap) {
-        _sc.customSpells = snap.val() || {};
+        var nextS = snap.val() || {};
+        var nextSig = computeCustomSpellsSig(nextS);
+        _sc.customSpells = nextS;
         safeLsSet(LS_SPELLS_CACHE, JSON.stringify(_sc.customSpells));
+        syncSubnavBadges();
+        if (nextSig === _sc.lastSpellsSig) return;
+        _sc.lastSpellsSig = nextSig;
         refreshDmPermPanelsInPlace();
         refreshRelevantViews();
       });
@@ -326,16 +385,28 @@
   }
 
   function refreshRelevantViews() {
-    try {
-      if (typeof state === 'undefined' || !state) return;
-      if (state.scForgeOpen) return;
-      if (document.querySelector('.sc-modal-backdrop') || document.getElementById('inc-detail-overlay')) return;
-      var ae = document.activeElement;
-      if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT')) return;
-      if (state.section === 'incantesimi' || state.section === 'incantesimi_creati') {
+    clearTimeout(_sc.viewRefreshTimer);
+    _sc.viewRefreshTimer = setTimeout(function () {
+      try {
+        if (typeof state === 'undefined' || !state) return;
+        if (state.scForgeOpen) return;
+        if (document.querySelector('.sc-modal-backdrop') || document.getElementById('inc-detail-overlay') || document.getElementById('inc-form-backdrop')) return;
+        if (state.section !== 'incantesimi') return;
+        /* Se siamo nella griglia Catalogo o Incantesimi Creati, aggiorna in-place senza distruggere bottoni o input */
+        var createdHost = document.getElementById('sc-created-results-host');
+        if (state.scSubTab === 'creati' && createdHost && typeof createdHost._scRepaint === 'function') {
+          createdHost._scRepaint();
+          return;
+        }
+        if (state.scSubTab !== 'creati' && typeof window.updateIncantesimiGrid === 'function' && document.getElementById('incantesimi-grid-host')) {
+          window.updateIncantesimiGrid();
+          return;
+        }
+        var ae = document.activeElement;
+        if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT')) return;
         if (typeof renderMain === 'function') renderMain();
-      }
-    } catch (e) { /* noop */ }
+      } catch (e) { /* noop */ }
+    }, 150);
   }
 
   /* ============================================================
@@ -489,14 +560,27 @@
            '<circle cx="60" cy="60" r="13" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.4"/>';
   }
 
+  var _staticCardSigilCache = {};
+
   function buildSchoolSigilMarkup(scuola, large) {
     var k = String(scuola || '').trim().toLowerCase();
     var key = SCHOOL_THEMES[k] ? k : 'arcana';
     for (var sk in SCHOOL_THEMES) {
       if (k && k.indexOf(sk) !== -1) { key = sk; break; }
     }
-    var sz = large ? 290 : 96;
-    return '<svg class="sc-school-sigil-svg" viewBox="0 0 120 120" width="' + sz + '" height="' + sz + '" aria-hidden="true">' +
+    /* Nelle card della griglia (400+ incantesimi) usa un SVG statico super leggero e cachato */
+    if (!large) {
+      if (!_staticCardSigilCache[key]) {
+        _staticCardSigilCache[key] =
+          '<svg class="sc-school-sigil-svg is-static" viewBox="0 0 120 120" width="84" height="84" aria-hidden="true">' +
+            '<circle cx="60" cy="60" r="50" fill="none" stroke="currentColor" stroke-width="1.1" stroke-opacity="0.45"/>' +
+            schoolInnerGeometrySvg(key) +
+            '<circle cx="60" cy="60" r="3.5" fill="currentColor" fill-opacity="0.8"/>' +
+          '</svg>';
+      }
+      return _staticCardSigilCache[key];
+    }
+    return '<svg class="sc-school-sigil-svg is-large" viewBox="0 0 120 120" width="290" height="290" aria-hidden="true">' +
       '<g class="sc-sigil-ring-outer">' +
         '<circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="6 4"/>' +
         '<circle cx="60" cy="60" r="48" fill="none" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.65"/>' +
@@ -2383,17 +2467,29 @@
 
     var grid = h('div', { class: 'sc-dm-perms-grid' });
 
+    var lastRosterSig = '';
+
     function paintPlayers() {
-      /* Se il Master sta digitando dentro un input numerico di questo pannello, aggiorna solo se cambiano gli account */
+      var players = collectKnownPlayerAccounts(extraUsernames);
+      var nextRosterSig = players.map(function (p) {
+        return p.key + ':' + p.display + ':' + (p.isCoDm ? 1 : 0) + ':' + (p.isPending ? 1 : 0);
+      }).join('|');
+
+      subEl.textContent = players.length + (players.length === 1 ? ' account PG rilevato' : ' account PG rilevati') +
+        ' · Concedi o revoca utilizzi della Forgia (sincronizzato in tempo reale su Firebase)';
+
+      /* Se l'elenco account/ruoli non è cambiato, aggiorna solo i valori numerici senza ricreare il DOM */
+      if (nextRosterSig === lastRosterSig && grid.children.length > 0) {
+        syncLivePermBadges();
+        return;
+      }
+      lastRosterSig = nextRosterSig;
+
       var activeEl = document.activeElement;
       var focusedUserKey = (activeEl && grid.contains(activeEl) && activeEl.getAttribute)
         ? activeEl.getAttribute('data-sc-perm-user')
         : null;
       var focusedDraftVal = focusedUserKey ? activeEl.value : null;
-
-      var players = collectKnownPlayerAccounts(extraUsernames);
-      subEl.textContent = players.length + (players.length === 1 ? ' account PG rilevato' : ' account PG rilevati') +
-        ' · Concedi o revoca utilizzi della Forgia (sincronizzato in tempo reale su Firebase)';
 
       grid.innerHTML = '';
       if (!players.length) {
@@ -2577,24 +2673,29 @@
       type: 'button',
       class: 'sc-subnav-tab' + (curTab === 'catalogo' ? ' is-active' : ''),
       onclick: function () {
+        if (state.scSubTab !== 'creati' && !state.scForgeOpen) return;
         state.scSubTab = 'catalogo';
         state.scForgeOpen = false;
         if (typeof renderMain === 'function') renderMain();
       }
     }, [h('span', { text: '✨ Catalogo Incantesimi' })]);
 
+    var pendHost = h('span', { 'data-sc-pending-host': '1' }, [
+      pend > 0 ? h('span', { class: 'sc-subnav-pending', text: pend + ' in attesa' }) : null
+    ]);
     var btnCreated = h('button', {
       type: 'button',
       class: 'sc-subnav-tab' + (curTab === 'creati' ? ' is-active' : ''),
       onclick: function () {
+        if (state.scSubTab === 'creati' && !state.scForgeOpen) return;
         state.scSubTab = 'creati';
         state.scForgeOpen = false;
         if (typeof renderMain === 'function') renderMain();
       }
     }, [
       h('span', { text: '🔮 Incantesimi Creati' }),
-      h('span', { class: 'sc-subnav-count', text: String(createdCount) }),
-      pend > 0 ? h('span', { class: 'sc-subnav-pending', text: pend + ' in attesa' }) : null
+      h('span', { class: 'sc-subnav-count', 'data-sc-created-count': '1', text: String(createdCount) }),
+      pendHost
     ]);
 
     tabs.appendChild(btnCat);
@@ -2639,7 +2740,9 @@
     if (!cur) return;
     var updated = Object.assign({}, cur, patch, { updatedAt: Date.now() });
     _sc.customSpells[spellId] = updated;
+    _sc.lastSpellsSig = computeCustomSpellsSig(_sc.customSpells);
     safeLsSet(LS_SPELLS_CACHE, JSON.stringify(_sc.customSpells));
+    syncSubnavBadges();
     if (typeof _db !== 'undefined' && _db) {
       try {
         _db.ref('customSpells/' + spellId).update(Object.assign({}, patch, { updatedAt: updated.updatedAt }), function (err) {
@@ -2654,11 +2757,15 @@
   function deleteCustomSpell(spellId) {
     if (!spellId) return;
     delete _sc.customSpells[spellId];
+    _sc.lastSpellsSig = computeCustomSpellsSig(_sc.customSpells);
     safeLsSet(LS_SPELLS_CACHE, JSON.stringify(_sc.customSpells));
+    syncSubnavBadges();
     if (typeof _db !== 'undefined' && _db) {
       try { _db.ref('customSpells/' + spellId).remove(); } catch (e) {}
     }
-    if (typeof renderMain === 'function') renderMain();
+    var createdHost = document.getElementById('sc-created-results-host');
+    if (createdHost && typeof createdHost._scRepaint === 'function') createdHost._scRepaint();
+    else if (typeof renderMain === 'function') renderMain();
   }
 
   /* Modale Master per rifiutare (con nota opzionale e rimborso utilizzo) o modificare rapido */
@@ -2694,7 +2801,9 @@
           }
           bg.remove();
           toast('Incantesimo rifiutato' + (refundChk.checked ? ' (utilizzo rimborsato).' : '.'));
-          if (typeof renderMain === 'function') renderMain();
+          var createdHost = document.getElementById('sc-created-results-host');
+          if (createdHost && typeof createdHost._scRepaint === 'function') createdHost._scRepaint();
+          else if (typeof renderMain === 'function') renderMain();
         });
       }
     }));
@@ -2812,7 +2921,10 @@
         updateCustomSpellFields(sp.id, draft, function () {
           bg.remove();
           toast('Incantesimo aggiornato dal Master.');
-          if (typeof renderMain === 'function') renderMain();
+          var createdHost = document.getElementById('sc-created-results-host');
+          if (createdHost && typeof createdHost._scRepaint === 'function') createdHost._scRepaint();
+          else if (typeof window.updateIncantesimiGrid === 'function' && document.getElementById('incantesimi-grid-host')) window.updateIncantesimiGrid();
+          else if (typeof renderMain === 'function') renderMain();
         });
       }
     }));
@@ -2923,7 +3035,7 @@
       if (permEl) wrap.appendChild(permEl);
     }
 
-    /* Barra filtri */
+    /* Barra filtri con aggiornamento in-place (nessun re-render dell'intera pagina) */
     var filterBar = h('div', { class: 'panel-glass sc-created-filters' });
     var searchIn = h('input', {
       type: 'text',
@@ -2933,16 +3045,51 @@
       style: 'flex:1 1 220px;min-width:180px;',
       value: _sc.searchCreated
     });
+    var resultsHost = h('div', { id: 'sc-created-results-host' });
+    var createdSearchTimer = null;
+
+    function paintCreatedResults() {
+      resultsHost.innerHTML = '';
+      var visible = visibleCustomSpellsForCurrentUser().filter(function (sp) {
+        if (_sc.filterStatus !== 'all' && sp.stato !== _sc.filterStatus) return false;
+        if (_sc.searchCreated) {
+          var q = _sc.searchCreated.toLowerCase();
+          var hay = ((sp.nome || '') + ' ' + (sp.scuola || '') + ' ' + (sp.creatoDa || '')).toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+
+      if (!visible.length) {
+        resultsHost.appendChild(h('div', { class: 'empty-state panel-glass', style: 'margin-top:1.25rem;' }, [
+          h('div', { class: 'rune', text: '🔮' }),
+          h('h2', { text: 'Nessun incantesimo forgiato trovato' }),
+          h('p', { text: D
+            ? 'Quando i giocatori forgeranno un nuovo incantesimo apparirà qui per la tua approvazione.'
+            : (getUserUses() > 0 ? 'Clicca sul Cerchio Magico dorato in alto a destra per forgiare il tuo primo incantesimo!' : 'Richiedi al Master un utilizzo della Forgia degli Incantesimi per iniziare.') })
+        ]));
+        return;
+      }
+
+      var grid = h('div', { class: 'sc-created-grid' });
+      var frag = document.createDocumentFragment();
+      visible.forEach(function (sp) {
+        frag.appendChild(buildCreatedSpellCard(sp, D));
+      });
+      grid.appendChild(frag);
+      resultsHost.appendChild(grid);
+    }
+    resultsHost._scRepaint = paintCreatedResults;
+
     searchIn.addEventListener('input', function () {
-      var pos = searchIn.selectionStart;
       _sc.searchCreated = searchIn.value;
-      renderMain();
-      var ni = document.getElementById('sc-created-search');
-      if (ni) { ni.focus(); try { ni.setSelectionRange(pos, pos); } catch (e) {} }
+      clearTimeout(createdSearchTimer);
+      createdSearchTimer = setTimeout(paintCreatedResults, 100);
     });
     filterBar.appendChild(searchIn);
 
     var statusGroup = h('div', { class: 'sc-status-pills' });
+    var pillBtns = [];
     [
       { k: 'all', l: 'Tutti' },
       { k: 'In attesa', l: '⏳ In attesa' },
@@ -2953,40 +3100,20 @@
         type: 'button',
         class: 'sc-filter-pill' + (_sc.filterStatus === st.k ? ' is-active' : ''),
         text: st.l,
-        onclick: function () { _sc.filterStatus = st.k; renderMain(); }
+        onclick: function () {
+          _sc.filterStatus = st.k;
+          pillBtns.forEach(function (pb) { pb.el.classList.toggle('is-active', pb.k === st.k); });
+          paintCreatedResults();
+        }
       });
+      pillBtns.push({ k: st.k, el: b });
       statusGroup.appendChild(b);
     });
     filterBar.appendChild(statusGroup);
     wrap.appendChild(filterBar);
 
-    var visible = visibleCustomSpellsForCurrentUser().filter(function (sp) {
-      if (_sc.filterStatus !== 'all' && sp.stato !== _sc.filterStatus) return false;
-      if (_sc.searchCreated) {
-        var q = _sc.searchCreated.toLowerCase();
-        var hay = ((sp.nome || '') + ' ' + (sp.scuola || '') + ' ' + (sp.creatoDa || '')).toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
-      }
-      return true;
-    });
-
-    if (!visible.length) {
-      var empty = h('div', { class: 'empty-state panel-glass', style: 'margin-top:1.25rem;' }, [
-        h('div', { class: 'rune', text: '🔮' }),
-        h('h2', { text: 'Nessun incantesimo forgiato trovato' }),
-        h('p', { text: D
-          ? 'Quando i giocatori forgeranno un nuovo incantesimo apparirà qui per la tua approvazione.'
-          : (getUserUses() > 0 ? 'Clicca sul Cerchio Magico dorato in alto a destra per forgiare il tuo primo incantesimo!' : 'Richiedi al Master un utilizzo della Forgia degli Incantesimi per iniziare.') })
-      ]);
-      wrap.appendChild(empty);
-      return wrap;
-    }
-
-    var grid = h('div', { class: 'sc-created-grid' });
-    visible.forEach(function (sp) {
-      grid.appendChild(buildCreatedSpellCard(sp, D));
-    });
-    wrap.appendChild(grid);
+    paintCreatedResults();
+    wrap.appendChild(resultsHost);
     return wrap;
   }
 
@@ -3084,7 +3211,9 @@
             e.stopPropagation();
             updateCustomSpellFields(sp.id, { stato: 'Approvato' }, function () {
               toast('✓ "' + sp.nome + '" approvato! Ora è visibile e utilizzabile dal giocatore.');
-              renderMain();
+              var createdHost = document.getElementById('sc-created-results-host');
+              if (createdHost && typeof createdHost._scRepaint === 'function') createdHost._scRepaint();
+              else renderMain();
             });
           }
         }));

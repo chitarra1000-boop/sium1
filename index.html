@@ -5384,7 +5384,7 @@
   }
 
 </style>
-<link rel="stylesheet" href="restyle.css?v=rv3-20261229b">
+<link rel="stylesheet" href="restyle.css?v=rv3-20261229c">
 </head>
 <body>
 
@@ -6295,11 +6295,40 @@ function setupRealtimeListeners() {
 
   var _incListenerAttached = false;
   var _incSeedChecked = false;
+  var _lastIncantesimiSig = '';
+  var _incFbRefreshTimer = null;
+  function _computeIncantesimiSig(arr) {
+    if (!Array.isArray(arr) || !arr.length) return '0';
+    var parts = [String(arr.length)];
+    for (var i = 0; i < arr.length; i++) {
+      var x = arr[i];
+      if (!x) continue;
+      parts.push((x.id || '') + ':' + (x.nome || '') + ':' + (x.livello || 0) + ':' + (x.img ? x.img.length : 0) + ':' + (x.descrizione ? x.descrizione.length : 0));
+    }
+    return parts.join('|');
+  }
+  function _scheduleIncantesimiUiRefresh() {
+    clearTimeout(_incFbRefreshTimer);
+    _incFbRefreshTimer = setTimeout(function() {
+      if (state.section !== 'incantesimi') return;
+      if (state.scForgeOpen || state.incShowForm || document.getElementById('inc-form-backdrop')) return;
+      if (typeof updateIncantesimiGrid === 'function' && document.getElementById('incantesimi-grid-host')) {
+        updateIncantesimiGrid();
+      } else {
+        renderMain();
+      }
+    }, 140);
+  }
   function _attachIncantesimiListener() {
     if (_incListenerAttached) {
       if (state.incantesimiAggiuntivi && state.incantesimiAggiuntivi.length) {
-        state.incantesimiAggiuntivi = _cleanIncantesimiList(state.incantesimiAggiuntivi);
-        if (state.section === 'incantesimi') renderMain();
+        var cleanedAgain = _cleanIncantesimiList(state.incantesimiAggiuntivi);
+        var sigAgain = _computeIncantesimiSig(cleanedAgain);
+        if (sigAgain !== _lastIncantesimiSig) {
+          _lastIncantesimiSig = sigAgain;
+          state.incantesimiAggiuntivi = cleanedAgain;
+          _scheduleIncantesimiUiRefresh();
+        }
       }
       return;
     }
@@ -6313,19 +6342,24 @@ function setupRealtimeListeners() {
       var isEmpty = (iv === null || iv === undefined || (Array.isArray(iv) && iv.length === 0) || (typeof iv === 'object' && Object.keys(iv).length === 0));
       if (isEmpty && isAdmin() && typeof SRD_INCANTESIMI !== 'undefined' && SRD_INCANTESIMI.length > 0) {
         var seeded = _cleanIncantesimiList(SRD_INCANTESIMI).sort(function(a,b){ return (a.nome||'').localeCompare(b.nome||'','it'); });
+        _lastIncantesimiSig = _computeIncantesimiSig(seeded);
         state.incantesimiAggiuntivi = seeded;
         fbSaveIncantesimiAggiuntivi();
-        if (state.section === 'incantesimi') renderMain();
+        _scheduleIncantesimiUiRefresh();
       }
     });
 
-    // Listener realtime: SOLO lettura e filtro locale, MAI auto-import da SRD_INCANTESIMI dentro .on('value')
+    // Listener realtime: SOLO lettura e filtro locale, aggiorna UI solo se la firma dei dati cambia davvero
     _db.ref('state/incantesimiAggiuntivi').on('value', function(snap) {
       if (_localWrite.incantesimiAggiuntivi) return;
       var v = snap.val();
       var raw = Array.isArray(v) ? v.filter(Boolean) : (v && typeof v === 'object' ? Object.keys(v).map(function(k){ return v[k]; }).filter(Boolean) : []);
-      state.incantesimiAggiuntivi = _cleanIncantesimiList(raw);
-      if (state.section === 'incantesimi') renderMain();
+      var cleaned = _cleanIncantesimiList(raw);
+      var nextSig = _computeIncantesimiSig(cleaned);
+      if (nextSig === _lastIncantesimiSig) return;
+      _lastIncantesimiSig = nextSig;
+      state.incantesimiAggiuntivi = cleaned;
+      _scheduleIncantesimiUiRefresh();
     });
   }
 
@@ -20144,6 +20178,107 @@ function renderBestiario() {
 // ============================================================
 var SCUOLE_MAGIA = ['Abiurazione','Ammaliamento','Divinazione','Evocazione','Illusione','Invocazione','Necromanzia','Trasmutazione'];
 
+var _incSearchDebounceTimer = null;
+var _incGridRenderToken = 0;
+
+function _openIncantesimoFormModal(editId) {
+  state.incEditingId = editId || null;
+  state.incShowForm = true;
+  var old = document.getElementById('inc-form-backdrop');
+  if (old) old.remove();
+  document.body.appendChild(renderIncantesimoForm());
+}
+
+function _closeIncantesimoFormModal() {
+  state.incShowForm = false;
+  state.incEditingId = null;
+  var old = document.getElementById('inc-form-backdrop');
+  if (old) old.remove();
+}
+
+function updateIncantesimiGrid(targetHost, targetCounter) {
+  var host = targetHost || document.getElementById('incantesimi-grid-host');
+  var counter = targetCounter || document.getElementById('inc-counter');
+  if (!host) return;
+
+  var token = ++_incGridRenderToken;
+  var baseList = (state.incantesimiAggiuntivi || []).slice();
+  if (typeof window.scGetApprovedCatalogSpells === 'function') {
+    var approvedCustom = window.scGetApprovedCatalogSpells() || [];
+    var existingNames = {};
+    for (var bi = 0; bi < baseList.length; bi++) {
+      if (baseList[bi] && baseList[bi].nome) existingNames[_normSpellName(baseList[bi].nome)] = true;
+    }
+    for (var ci = 0; ci < approvedCustom.length; ci++) {
+      var cs = approvedCustom[ci];
+      if (cs && cs.nome && !existingNames[_normSpellName(cs.nome)]) baseList.push(cs);
+    }
+  }
+  var all = baseList.sort(function(a,b){ return (a.nome||'').localeCompare(b.nome||'','it'); });
+  var q = (state.incSearch || '').toLowerCase();
+  var fLv = state.incFilterLivello || '';
+  var fCl = state.incFilterClasse || '';
+  var filtered = all.filter(function(s){
+    if (fLv !== '' && String(s.livello||0) !== fLv) return false;
+    if (fCl && !(s.classi||[]).includes(fCl)) return false;
+    if (q && !matchesNameOnly(s.nome, q)) return false;
+    return true;
+  });
+
+  if (counter) {
+    counter.textContent = filtered.length + ' incantesim' + (filtered.length===1?'o':'i');
+  }
+
+  host.innerHTML = '';
+  if (filtered.length === 0) {
+    var empty = document.createElement('div'); empty.className = 'empty-state panel-glass'; empty.style.cssText = 'margin:1.5rem;';
+    empty.innerHTML = '<div class="rune">✨</div><h2>Nessun incantesimo</h2><p>' + (isDM() ? 'Aggiungi il primo incantesimo o importa il catalogo SRD.' : 'Nessun incantesimo aggiuntivo disponibile.') + '</p>';
+    if (isAdmin() && all.length === 0 && typeof SRD_INCANTESIMI !== 'undefined' && SRD_INCANTESIMI.length > 0) {
+      var impBtn = document.createElement('button'); impBtn.className = 'btn-gold'; impBtn.style.marginTop = '0.75rem';
+      impBtn.textContent = 'Importa Catalogo SRD';
+      impBtn.onclick = function() {
+        state.incantesimiAggiuntivi = _cleanIncantesimiList(SRD_INCANTESIMI).sort(function(a,b){ return (a.nome||'').localeCompare(b.nome||'','it'); });
+        if (typeof _computeIncantesimiSig === 'function') _lastIncantesimiSig = _computeIncantesimiSig(state.incantesimiAggiuntivi);
+        fbSaveIncantesimiAggiuntivi();
+        updateIncantesimiGrid();
+      };
+      empty.appendChild(impBtn);
+    }
+    host.appendChild(empty);
+    return;
+  }
+
+  var grid = document.createElement('div'); grid.className = 'container-main pb-20 sc-inc-grid';
+  grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:1.25rem;padding-top:0.5rem;padding-bottom:4rem;';
+  host.appendChild(grid);
+
+  var INITIAL_BATCH = 36;
+  var CHUNK_SIZE = 64;
+  var firstEnd = Math.min(filtered.length, INITIAL_BATCH);
+  var frag1 = document.createDocumentFragment();
+  for (var i = 0; i < firstEnd; i++) {
+    frag1.appendChild(renderIncantatesimoCard(filtered[i]));
+  }
+  grid.appendChild(frag1);
+
+  if (firstEnd < filtered.length) {
+    var cursor = firstEnd;
+    var pump = function() {
+      if (token !== _incGridRenderToken || !grid.isConnected) return;
+      var end = Math.min(filtered.length, cursor + CHUNK_SIZE);
+      var chunkFrag = document.createDocumentFragment();
+      for (var j = cursor; j < end; j++) {
+        chunkFrag.appendChild(renderIncantatesimoCard(filtered[j]));
+      }
+      grid.appendChild(chunkFrag);
+      cursor = end;
+      if (cursor < filtered.length) requestAnimationFrame(pump);
+    };
+    requestAnimationFrame(pump);
+  }
+}
+window.updateIncantesimiGrid = updateIncantesimiGrid;
+
 function renderIncantesimiAggiuntivi() {
   if (typeof window.scEnsureListeners === 'function') window.scEnsureListeners();
   if (typeof window.scShouldOverrideIncantesimi === 'function' && window.scShouldOverrideIncantesimi()) {
@@ -20166,11 +20301,9 @@ function renderIncantesimiAggiuntivi() {
   swI.id = 'inc-search-input';
   swI.placeholder = 'Cerca per nome...'; swI.value = state.incSearch || '';
   swI.oninput = function(){
-    var pos = this.selectionStart;
     state.incSearch = this.value;
-    renderMain();
-    var ni = document.getElementById('inc-search-input');
-    if (ni) { ni.focus(); try { ni.setSelectionRange(pos, pos); } catch(e) {} }
+    clearTimeout(_incSearchDebounceTimer);
+    _incSearchDebounceTimer = setTimeout(function(){ updateIncantesimiGrid(); }, 110);
   };
   swW.appendChild(swI); sw.appendChild(swW); filtersLeft.appendChild(sw);
 
@@ -20180,7 +20313,7 @@ function renderIncantesimiAggiuntivi() {
   var lvlSel = document.createElement('select'); lvlSel.className = 'field';
   var lvlOpts = [{v:'',l:'Tutti i livelli'}].concat([{v:'0',l:'Trucchetto'}].concat([1,2,3,4,5,6,7,8,9].map(function(n){return {v:String(n),l:'Livello '+n};})));
   lvlOpts.forEach(function(o){ var op=document.createElement('option'); op.value=o.v; op.textContent=o.l; if((state.incFilterLivello||'')===o.v) op.selected=true; lvlSel.appendChild(op); });
-  lvlSel.onchange=function(){ state.incFilterLivello=this.value; renderMain(); };
+  lvlSel.onchange=function(){ state.incFilterLivello=this.value; updateIncantesimiGrid(); };
   lvlW.appendChild(lvlSel); filtersLeft.appendChild(lvlW);
 
   // Filtro classe
@@ -20189,14 +20322,14 @@ function renderIncantesimiAggiuntivi() {
   var clSel = document.createElement('select'); clSel.className = 'field';
   var CLASSI_INC = ['Artificere','Bardo','Chierico','Druido','Mago','Paladino','Ranger','Stregone','Warlock'];
   [{v:'',l:'Tutte le classi'}].concat(CLASSI_INC.map(function(c){return {v:c,l:c};})).forEach(function(o){ var op=document.createElement('option'); op.value=o.v; op.textContent=o.l; if((state.incFilterClasse||'')===o.v) op.selected=true; clSel.appendChild(op); });
-  clSel.onchange=function(){ state.incFilterClasse=this.value; renderMain(); };
+  clSel.onchange=function(){ state.incFilterClasse=this.value; updateIncantesimiGrid(); };
   clW.appendChild(clSel); filtersLeft.appendChild(clW);
 
   if (isDM()) {
     var abW = document.createElement('div');
-    var ab = document.createElement('button'); ab.className = 'btn-gold';
+    var ab = document.createElement('button'); ab.type = 'button'; ab.className = 'btn-gold';
     ab.innerHTML = ICON.plus + ' Nuovo Incantesimo';
-    ab.onclick = function(){ state.incEditingId = null; state.incShowForm = true; renderMain(); };
+    ab.onclick = function(){ _openIncantesimoFormModal(null); };
     abW.appendChild(ab); filtersLeft.appendChild(abW);
   }
   row.appendChild(filtersLeft);
@@ -20207,54 +20340,21 @@ function renderIncantesimiAggiuntivi() {
   }
   pg.appendChild(row); frag.appendChild(pg);
 
-  // Filter & sort (include anche gli Incantesimi Creati approvati)
-  var baseList = (state.incantesimiAggiuntivi || []).slice();
-  if (typeof window.scGetApprovedCatalogSpells === 'function') {
-    var approvedCustom = window.scGetApprovedCatalogSpells() || [];
-    var existingNames = {};
-    baseList.forEach(function(x){ if (x && x.nome) existingNames[_normSpellName(x.nome)] = true; });
-    approvedCustom.forEach(function(cs){
-      if (cs && cs.nome && !existingNames[_normSpellName(cs.nome)]) baseList.push(cs);
-    });
-  }
-  var all = baseList.sort(function(a,b){ return (a.nome||'').localeCompare(b.nome||'','it'); });
-  var q = (state.incSearch || '').toLowerCase();
-  var fLv = state.incFilterLivello || '';
-  var fCl = state.incFilterClasse || '';
-  var filtered = all.filter(function(s){
-    if (fLv !== '' && String(s.livello||0) !== fLv) return false;
-    if (fCl && !(s.classi||[]).includes(fCl)) return false;
-    if (q && !matchesNameOnly(s.nome, q)) return false;
-    return true;
-  });
-
-  var counter = document.createElement('div'); counter.className = 'container-main';
+  var counter = document.createElement('div'); counter.className = 'container-main'; counter.id = 'inc-counter';
   counter.style.cssText = 'padding-bottom:0.5rem;font-size:11px;color:var(--text-faint);letter-spacing:0.1em;';
-  counter.textContent = filtered.length + ' incantesim' + (filtered.length===1?'o':'i');
   frag.appendChild(counter);
 
-  if (filtered.length === 0) {
-    var empty = document.createElement('div'); empty.className = 'empty-state panel-glass'; empty.style.cssText = 'margin:1.5rem;';
-    empty.innerHTML = '<div class="rune">✨</div><h2>Nessun incantesimo</h2><p>' + (isDM() ? 'Aggiungi il primo incantesimo o importa il catalogo SRD.' : 'Nessun incantesimo aggiuntivo disponibile.') + '</p>';
-    if (isAdmin() && all.length === 0 && typeof SRD_INCANTESIMI !== 'undefined' && SRD_INCANTESIMI.length > 0) {
-      var impBtn = document.createElement('button'); impBtn.className = 'btn-gold'; impBtn.style.marginTop = '0.75rem';
-      impBtn.textContent = 'Importa Catalogo SRD';
-      impBtn.onclick = function() {
-        state.incantesimiAggiuntivi = _cleanIncantesimiList(SRD_INCANTESIMI).sort(function(a,b){ return (a.nome||'').localeCompare(b.nome||'','it'); });
-        fbSaveIncantesimiAggiuntivi();
-        renderMain();
-      };
-      empty.appendChild(impBtn);
-    }
-    frag.appendChild(empty);
-  } else {
-    var grid = document.createElement('div'); grid.className = 'container-main pb-20';
-    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:1.25rem;padding-top:0.5rem;padding-bottom:4rem;';
-    filtered.forEach(function(s){ grid.appendChild(renderIncantatesimoCard(s)); });
-    frag.appendChild(grid);
-  }
+  var gridHost = document.createElement('div'); gridHost.id = 'incantesimi-grid-host';
+  frag.appendChild(gridHost);
+  updateIncantesimiGrid(gridHost, counter);
 
-  if (state.incShowForm) frag.appendChild(renderIncantesimoForm());
+  if (state.incShowForm) {
+    setTimeout(function(){
+      if (state.incShowForm && !document.getElementById('inc-form-backdrop')) {
+        document.body.appendChild(renderIncantesimoForm());
+      }
+    }, 0);
+  }
   return frag;
 }
 
@@ -20409,9 +20509,9 @@ function renderIncantatesimoCard(s) {
     }
   } else if (isDM()) {
     var foot = document.createElement('div'); foot.style.cssText = 'padding:0.5rem 1.2rem;border-top:1px solid var(--border-subtle);background:var(--bg-base);display:flex;justify-content:flex-end;gap:0.4rem;';
-    var editB = document.createElement('button'); editB.className = 'btn-dark'; editB.style.cssText = 'padding:0.3rem 0.7rem;font-size:12px;'; editB.innerHTML = ICON.edit || '✎'; editB.textContent = '✎ Modifica';
-    editB.onclick = function(e){ e.stopPropagation(); state.incEditingId = s.id; state.incShowForm = true; renderMain(); };
-    var delB = document.createElement('button'); delB.className = 'btn-blood'; delB.style.cssText = 'padding:0.3rem 0.7rem;font-size:12px;'; delB.innerHTML = ICON.trash || '✕'; delB.textContent = '✕';
+    var editB = document.createElement('button'); editB.type = 'button'; editB.className = 'btn-dark'; editB.style.cssText = 'padding:0.3rem 0.7rem;font-size:12px;'; editB.innerHTML = ICON.edit || '✎'; editB.textContent = '✎ Modifica';
+    editB.onclick = function(e){ e.stopPropagation(); _openIncantesimoFormModal(s.id); };
+    var delB = document.createElement('button'); delB.type = 'button'; delB.className = 'btn-blood'; delB.style.cssText = 'padding:0.3rem 0.7rem;font-size:12px;'; delB.innerHTML = ICON.trash || '✕'; delB.textContent = '✕';
     delB.onclick = function(e){
       e.stopPropagation();
       if (confirm('Eliminare "' + (s.nome||'questo incantesimo') + '"?')) {
@@ -20424,6 +20524,7 @@ function renderIncantatesimoCard(s) {
           list = list.filter(function(x){ if (!rem && x.id === s.id) { rem = true; return false; } return true; });
         }
         state.incantesimiAggiuntivi = list;
+        if (typeof _computeIncantesimiSig === 'function') _lastIncantesimiSig = _computeIncantesimiSig(list);
         if (!state.incantesimiDeleted) state.incantesimiDeleted = [];
         if (s.id && !list.some(function(x){ return x.id === s.id; }) && state.incantesimiDeleted.indexOf(s.id) < 0) {
           state.incantesimiDeleted.push(s.id);
@@ -20436,7 +20537,7 @@ function renderIncantatesimoCard(s) {
         fbSaveIncantesimiDeleted();
         fbSaveIncantesimiAggiuntivi();
         notify('Incantesimo eliminato.');
-        renderMain();
+        updateIncantesimiGrid();
       }
     };
     foot.appendChild(editB); foot.appendChild(delB); card.appendChild(foot);
@@ -20462,8 +20563,9 @@ function renderIncantesimoForm() {
   };
 
   var backdrop = document.createElement('div');
-  backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:1000;display:flex;align-items:center;justify-content:center;padding:1rem;';
-  backdrop.onclick = function(e){ if(e.target===backdrop){ state.incShowForm=false; state.incEditingId=null; renderMain(); } };
+  backdrop.id = 'inc-form-backdrop';
+  backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:2100;display:flex;align-items:center;justify-content:center;padding:1rem;';
+  backdrop.onclick = function(e){ if(e.target===backdrop){ _closeIncantesimoFormModal(); } };
 
   var panel = document.createElement('div');
   panel.style.cssText = 'background:var(--bg-card);border:1px solid var(--border-gold);border-radius:14px;max-width:600px;width:100%;max-height:90vh;overflow-y:auto;';
@@ -20473,8 +20575,8 @@ function renderIncantesimoForm() {
   mhead.style.cssText = 'padding:1rem 1.5rem;border-bottom:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;';
   var htitle = document.createElement('div'); htitle.style.cssText = 'font-family:\'Cinzel\',serif;font-size:16px;font-weight:700;color:var(--gold);';
   htitle.textContent = editing ? '✎ Modifica Incantesimo' : '+ Nuovo Incantesimo';
-  var closeB = document.createElement('button'); closeB.className='btn-dark'; closeB.style.cssText='padding:0.25rem 0.6rem;'; closeB.textContent='✕';
-  closeB.onclick = function(){ state.incShowForm=false; state.incEditingId=null; renderMain(); };
+  var closeB = document.createElement('button'); closeB.type='button'; closeB.className='btn-dark'; closeB.style.cssText='padding:0.25rem 0.6rem;'; closeB.textContent='✕';
+  closeB.onclick = function(){ _closeIncantesimoFormModal(); };
   mhead.appendChild(htitle); mhead.appendChild(closeB); panel.appendChild(mhead);
 
   var mbody = document.createElement('div'); mbody.style.cssText = 'padding:1.25rem 1.5rem;display:flex;flex-direction:column;gap:0.9rem;';
@@ -20589,9 +20691,11 @@ function renderIncantesimoForm() {
         fbSaveIncantesimiDeleted();
       }
     }
+    if (typeof _computeIncantesimiSig === 'function') _lastIncantesimiSig = _computeIncantesimiSig(state.incantesimiAggiuntivi);
     fbSaveIncantesimiAggiuntivi();
     notify(editing?'Incantesimo aggiornato.':'Incantesimo aggiunto.');
-    state.incShowForm=false; state.incEditingId=null; renderMain();
+    _closeIncantesimoFormModal();
+    updateIncantesimiGrid();
   };
   mbody.appendChild(saveBtn);
   panel.appendChild(mbody); backdrop.appendChild(panel);
@@ -27258,8 +27362,8 @@ function renderArchivio() {
   return wrap;
 }
 </script>
-<script src="restyle.js?v=rv3-20261229b"></script>
-<script src="spellcrafting.js?v=rv3-20261229b"></script>
+<script src="restyle.js?v=rv3-20261229c"></script>
+<script src="spellcrafting.js?v=rv3-20261229c"></script>
 <script src="brancalonia.js?v=rv3-20261217"></script>
 <script src="sw5e.js?v=rv3-20261217"></script>
 <script src="baker_street.js?v=rv3-20261217"></script>
