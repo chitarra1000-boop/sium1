@@ -1364,6 +1364,98 @@
     return lines.join('\n');
   }
 
+  /* ---------- Metadati strutturati espliciti della Forgia (salvati in customSpells/<id>/forgia) ---------- */
+  function ftToMetersStr(ft) {
+    var m = Math.round((Number(ft) || 0) * 0.3 * 10) / 10;
+    return String(m).replace('.', ',');
+  }
+  function fmtFtM(ft) {
+    return ft + ' ft (' + ftToMetersStr(ft) + ' m)';
+  }
+
+  function buildForgeMeta(calc) {
+    var c = calc.cfg;
+    var hasM = c.componenti.indexOf('M') !== -1;
+    var hasDmg = c.dannoModo !== 'none' && c.dadiNum > 0;
+    var isDamage = hasDmg && c.dannoModo === 'damage';
+    var isArea = !!calc.isArea;
+    var matOpt = findOpt(COSTO_MATERIALI_OPTS, hasM ? c.costoMaterialiKey : 'none');
+    var formaOpt = findOpt(AREA_FORME_OPTS, c.areaForma);
+    var bersOpt = findOpt(BERSAGLI_BASE_OPTS, c.bersaglioKey);
+    var exclOpt = findOpt(ESCLUSIONI_OPTS, c.esclusioneKey);
+    var selOpt = findOpt(SELETTIVI_OPTS, c.selettiviKey);
+
+    var effetti = [];
+    EFFETTI_PRESET.forEach(function (ep) {
+      if (c.effettiPreset.indexOf(ep.id) !== -1) effetti.push({ id: ep.id, label: ep.label, costo: ep.cost, tier: ep.tier });
+    });
+    var effettiCustom = [];
+    c.effettiCustom.forEach(function (ce) {
+      if (!ce || !ce.text) return;
+      var tOpt = findOpt(CUSTOM_EFFECT_TIERS, ce.tierKey || 'minore');
+      effettiCustom.push({ testo: String(ce.text).trim(), tierKey: tOpt.key, tierLabel: tOpt.label, costo: tOpt.cost });
+    });
+    var difetti = [];
+    DIFETTI_PRESET.forEach(function (dp) {
+      if (c.difettiPreset.indexOf(dp.id) !== -1) difetti.push({ id: dp.id, label: dp.label, costo: dp.cost });
+    });
+
+    return {
+      versione: 1,
+      danni: {
+        modo: hasDmg ? c.dannoModo : 'none',
+        tipo: hasDmg ? (c.dannoModo === 'heal' ? 'Guarigione' : 'Danno') : 'Nessuno',
+        dadiNum: hasDmg ? c.dadiNum : 0,
+        dadiTipo: c.dadiTipo,
+        formula: hasDmg ? (c.dadiNum + 'd' + c.dadiTipo) : '',
+        media: hasDmg ? (calc.dmgInfo.avg || 0) : 0,
+        tipoDanno: isDamage ? (c.tipoDanno || '') : '',
+        tiroSalvezza: isDamage ? (c.tiroSalvezza || '') : '',
+        modalita: isArea ? 'Area' : 'Bersaglio singolo',
+        fascia: hasDmg ? String(calc.dmgInfo.tierCode || '') : '',
+        costo: hasDmg ? (calc.dmgInfo.cost || 0) : 0
+      },
+      area: {
+        forma: isArea ? c.areaForma : 'none',
+        formaLabel: isArea ? formaOpt.label.split(' (')[0] : '',
+        dimFt: isArea ? c.areaDim : 0,
+        dimM: isArea ? ftToMetersStr(c.areaDim) : '',
+        altezzaFt: (isArea && c.areaForma === 'cilindro') ? c.areaAltezza : 0,
+        evu: isArea ? (calc.evuInfo.evu || 0) : 0,
+        evuLivello: (isArea && calc.evuInfo.evuLevel != null) ? calc.evuInfo.evuLevel : -1,
+        evuCode: isArea ? String(calc.evuInfo.evuCode || '') : ''
+      },
+      bersagli: {
+        key: c.bersaglioKey,
+        label: bersOpt.label,
+        esclusioneKey: c.esclusioneKey,
+        esclusioneLabel: c.esclusioneKey !== 'none' ? exclOpt.label.split(' (')[0] : '',
+        esclusioneDettaglio: c.esclusioneKey !== 'none' ? String(c.esclusioneDettaglio || '').trim() : '',
+        selettiviKey: c.selettiviKey,
+        selettiviLabel: c.selettiviKey !== 'none' ? selOpt.label.split(' (')[0] : ''
+      },
+      materiali: {
+        presente: hasM,
+        costoKey: hasM ? c.costoMaterialiKey : 'none',
+        costoLabel: hasM ? matOpt.label : '',
+        consumato: !!(hasM && c.consumaMateria),
+        descrizione: hasM ? String(c.valMateria || '').trim() : ''
+      },
+      rituale: !!c.rituale,
+      concentrazione: !!(c.concentrazione && c.durataKey !== 'istantanea'),
+      effetti: effetti,
+      effettiCustom: effettiCustom,
+      difetti: difetti,
+      pointBuy: {
+        budget: calc.budget,
+        puntiUsati: calc.pointsUsed,
+        rimanenti: calc.remaining,
+        sforaBudget: !!calc.overBudget,
+        modificatoriNegativi: calc.negCount
+      }
+    };
+  }
+
   function forgeConfigToSpellRecord(calc, existing) {
     var c = calc.cfg;
     var tempoOpt = findOpt(TEMPO_LANCIO_OPTS, c.tempoKey);
@@ -1412,6 +1504,10 @@
       evu: calc.evuInfo.evu || 0,
       evuCode: calc.evuInfo.evuCode || '—',
       dannoMedia: calc.dmgInfo.avg || 0,
+      dannoModo: (c.dannoModo !== 'none' && c.dadiNum > 0) ? c.dannoModo : 'none',
+      dannoFormula: (c.dannoModo !== 'none' && c.dadiNum > 0) ? (c.dadiNum + 'd' + c.dadiTipo) : '',
+      tipoDanno: (c.dannoModo === 'damage' && c.dadiNum > 0) ? (c.tipoDanno || '') : '',
+      forgia: buildForgeMeta(calc),
       warnings: calc.warnings.map(function (w) { return w.text; }),
       breakdown: calc.items.slice(),
       config: cloneConfig(c),
@@ -1685,7 +1781,14 @@
       line('Tempo', rec.tempoDiLancio);
       line('Gittata', rec.gittata);
       line('Durata', rec.durata);
-      if (rec.valMateria) line('Materiali', rec.valMateria + (rec.consumaMateria ? ' (consumato)' : ''));
+      var pvDmg = scDamageShortText(rec);
+      if (pvDmg) {
+        body.appendChild(h('div', { class: 'sc-live-stat sc-dmg-line' + (pvDmg.isHeal ? ' is-heal' : '') }, [
+          h('span', { class: 'sc-live-stat-k', text: pvDmg.label }),
+          h('span', { class: 'sc-live-stat-v', text: pvDmg.text })
+        ]));
+      }
+      if (rec.valMateria) line('Materiali', scMaterialsText(rec, scDeriveSpellMeta(rec)));
 
       if (rec.descrizione) {
         body.appendChild(h('div', { class: 'sc-live-desc', text: rec.descrizione }));
@@ -3176,6 +3279,13 @@
     sLine('Tempo', sp.tempoDiLancio);
     sLine('Gittata', sp.gittata);
     sLine('Durata', sp.durata);
+    var cDmg = scDamageShortText(sp);
+    if (cDmg) {
+      body.appendChild(h('div', { class: 'sc-live-stat sc-dmg-line' + (cDmg.isHeal ? ' is-heal' : '') }, [
+        h('span', { class: 'sc-live-stat-k', text: cDmg.label }),
+        h('span', { class: 'sc-live-stat-v', text: cDmg.text })
+      ]));
+    }
     if (sp.descrizione) {
       body.appendChild(h('div', { class: 'sc-created-excerpt', text: sp.descrizione }));
     }
@@ -3283,8 +3393,227 @@
     return foot;
   }
 
+  /* ============================================================
+     METADATI COMPLETI PER LA VISUALIZZAZIONE (retrocompatibile)
+     Priorità: s.forgia (nuovo) -> s.config (record legacy) -> campi top-level
+     ============================================================ */
+  function scArr(v) {
+    if (Array.isArray(v)) return v.filter(function (x) { return x != null; });
+    if (v && typeof v === 'object') return Object.keys(v).map(function (k) { return v[k]; }).filter(function (x) { return x != null; });
+    return [];
+  }
+  function scNum(v) {
+    var n = Number(v);
+    return isFinite(n) ? n : 0;
+  }
+
+  function scDeriveSpellMeta(s) {
+    if (!s || typeof s !== 'object') return null;
+    var f = (s.forgia && typeof s.forgia === 'object') ? s.forgia : null;
+    var source = f ? 'forgia' : 'none';
+    if (!f && s.config && typeof s.config === 'object') {
+      try {
+        f = buildForgeMeta(computePointBuy(s.config));
+        source = 'config';
+      } catch (e) { f = null; }
+    }
+
+    var meta = {
+      source: source,
+      isForged: !!(f || s.budgetTotale != null || s.creatoDa),
+      damage: null,
+      area: null,
+      targets: null,
+      materials: null,
+      effects: [],
+      flaws: [],
+      pointBuy: null,
+      rituale: !!s.rituale,
+      concentrazione: !!s.concentrazione
+    };
+
+    if (f) {
+      meta.rituale = meta.rituale || !!f.rituale;
+      meta.concentrazione = meta.concentrazione || !!f.concentrazione;
+
+      /* Danni / Guarigione */
+      var d = f.danni || {};
+      if (d.modo && d.modo !== 'none' && scNum(d.dadiNum) > 0) {
+        var isHeal = d.modo === 'heal';
+        var formula = d.formula || (d.dadiNum + 'd' + d.dadiTipo);
+        var parts = [formula + (isHeal ? ' Guarigione' : '') + (scNum(d.media) > 0 ? ' (media ' + d.media + ')' : '')];
+        if (!isHeal && d.tipoDanno) parts.push(d.tipoDanno);
+        if (d.modalita) parts.push(d.modalita);
+        meta.damage = {
+          label: isHeal ? 'Guarigione' : 'Danni',
+          isHeal: isHeal,
+          formula: formula,
+          avg: scNum(d.media),
+          tipoDanno: isHeal ? '' : (d.tipoDanno || ''),
+          modalita: d.modalita || '',
+          tiroSalvezza: isHeal ? '' : (d.tiroSalvezza || ''),
+          text: parts.join(' · ')
+        };
+      }
+
+      /* Area d'effetto */
+      var a = f.area || {};
+      if (a.forma && a.forma !== 'none' && scNum(a.dimFt) > 0) {
+        var dimWord = { cubo: 'lato ', cono: 'lunghezza ', cilindro: 'raggio ', sfera: 'raggio ' }[a.forma] || '';
+        var aTxt = (a.formaLabel || a.forma) + ' · ' + dimWord + fmtFtM(a.dimFt);
+        if (a.forma === 'cilindro' && scNum(a.altezzaFt) > 0) aTxt += ' × altezza ' + fmtFtM(a.altezzaFt);
+        if (scNum(a.evu) > 0) aTxt += ' · ' + a.evu + ' EVU' + (a.evuCode ? ' (Lv ' + a.evuCode + ')' : '');
+        meta.area = { text: aTxt, evu: scNum(a.evu), evuCode: a.evuCode || '' };
+      }
+
+      /* Bersagli & Esclusioni */
+      var b = f.bersagli || {};
+      if (b.label) {
+        var bTxt = b.label;
+        if (b.esclusioneLabel) bTxt += ' — ' + b.esclusioneLabel + (b.esclusioneDettaglio ? ' (' + b.esclusioneDettaglio + ')' : '');
+        if (b.selettiviLabel) bTxt += ' · ' + b.selettiviLabel;
+        meta.targets = { text: bTxt, selettivi: b.selettiviLabel || '' };
+      }
+
+      /* Materiali */
+      var m = f.materiali || {};
+      if (m.presente) {
+        meta.materials = {
+          costKey: m.costoKey || 'none',
+          costLabel: m.costoLabel || '',
+          consumed: !!m.consumato,
+          descrizione: m.descrizione || ''
+        };
+      }
+
+      /* Effetti e Difetti */
+      scArr(f.effetti).forEach(function (ep) {
+        if (ep && ep.label) meta.effects.push({ label: ep.label, cost: scNum(ep.costo), tier: ep.tier || '' });
+      });
+      scArr(f.effettiCustom).forEach(function (ce) {
+        if (ce && ce.testo) meta.effects.push({ label: ce.testo, cost: scNum(ce.costo), tier: ce.tierLabel ? String(ce.tierLabel).split(' (')[0] : 'Custom', custom: true });
+      });
+      scArr(f.difetti).forEach(function (dp) {
+        if (dp && dp.label) meta.flaws.push({ label: dp.label, cost: scNum(dp.costo) });
+      });
+
+      if (f.pointBuy) {
+        meta.pointBuy = {
+          budget: scNum(f.pointBuy.budget),
+          used: scNum(f.pointBuy.puntiUsati),
+          over: !!f.pointBuy.sforaBudget
+        };
+      }
+    } else if (scNum(s.dannoMedia) > 0 || s.dannoFormula) {
+      /* Fallback minimo: record senza config né forgia */
+      var fbHeal = s.dannoModo === 'heal';
+      meta.damage = {
+        label: fbHeal ? 'Guarigione' : 'Danni',
+        isHeal: fbHeal,
+        formula: s.dannoFormula || '',
+        avg: scNum(s.dannoMedia),
+        text: (s.dannoFormula ? s.dannoFormula + ' ' : '') + (scNum(s.dannoMedia) > 0 ? '(media ' + s.dannoMedia + ')' : '') + (s.tipoDanno ? ' · ' + s.tipoDanno : '')
+      };
+    }
+
+    /* Il budget salvato nel record ha priorità (riflette eventuali ricalcoli al salvataggio) */
+    if (s.budgetTotale != null && s.budgetTotale !== '') {
+      meta.pointBuy = {
+        budget: scNum(s.budgetTotale),
+        used: scNum(s.puntiUsati),
+        over: !!s.sforaBudget || scNum(s.puntiUsati) > scNum(s.budgetTotale)
+      };
+    }
+    if (meta.pointBuy) {
+      meta.pointBuy.remaining = Math.round((meta.pointBuy.budget - meta.pointBuy.used) * 100) / 100;
+    }
+    return meta;
+  }
+
+  /* Testo materiali arricchito (descrizione + costo + consumato) */
+  function scMaterialsText(s, meta) {
+    var base = s && s.valMateria ? String(s.valMateria).trim() : '';
+    var mt = meta && meta.materials;
+    if (!mt) return base ? base + (s.consumaMateria ? ' (consumato)' : '') : '';
+    var parts = [];
+    if (base) parts.push(base);
+    else if (mt.descrizione) parts.push(mt.descrizione);
+    if (mt.costKey && mt.costKey !== 'none') {
+      if (!base || base.indexOf(mt.costLabel) === -1) parts.push('Costo: ' + mt.costLabel);
+    } else {
+      parts.push('Costo trascurabile');
+    }
+    if (mt.consumed || (s && s.consumaMateria)) parts.push('consumato');
+    return parts.join(' · ');
+  }
+
+  /* Righe aggiuntive per la griglia principale del modale dettaglio */
+  function scSpellDetailRows(s) {
+    var meta = scDeriveSpellMeta(s);
+    var rows = [];
+    if (!meta) return rows;
+    if (meta.damage && meta.damage.text) {
+      rows.push({ label: meta.damage.label, value: meta.damage.text, full: true, cls: meta.damage.isHeal ? 'is-heal' : 'is-dmg' });
+      if (meta.damage.tiroSalvezza) rows.push({ label: 'Tiro Salvezza / Attacco', value: meta.damage.tiroSalvezza });
+    }
+    if (meta.area) rows.push({ label: 'Area d\'Effetto', value: meta.area.text, full: true });
+    if (meta.targets) rows.push({ label: 'Bersagli / Esclusioni', value: meta.targets.text, full: true });
+    return rows;
+  }
+
+  /* Riga compatta Danni/Guarigione per le card */
+  function scDamageShortText(s) {
+    var meta = scDeriveSpellMeta(s);
+    if (!meta || !meta.damage) return null;
+    return { label: meta.damage.label, text: meta.damage.text, isHeal: meta.damage.isHeal };
+  }
+
+  /* Sezione "Dettagli & Modificatori della Forgia" sotto Effetto / Ai livelli superiori */
+  function scBuildForgeDetailsSection(s) {
+    var meta = scDeriveSpellMeta(s);
+    if (!meta || (!meta.effects.length && !meta.flaws.length && !meta.pointBuy)) return null;
+    var sec = h('div', { class: 'sc-forge-details' });
+    sec.appendChild(h('div', { class: 'sc-forge-details-title', text: '⚒ Dettagli & Modificatori della Forgia' }));
+
+    function chipGroup(title, list, kind) {
+      if (!list.length) return;
+      var g = h('div', { class: 'sc-forge-details-group' });
+      g.appendChild(h('div', { class: 'sc-forge-details-lbl', text: title }));
+      var row = h('div', { class: 'sc-forge-chips' });
+      list.forEach(function (it) {
+        row.appendChild(h('span', { class: 'sc-forge-chip ' + kind }, [
+          it.tier ? h('span', { class: 'sc-forge-chip-tier', text: it.tier }) : null,
+          h('span', { text: it.label }),
+          h('span', { class: 'sc-forge-chip-cost', text: fmtPt(it.cost) + ' pt' })
+        ]));
+      });
+      g.appendChild(row);
+      sec.appendChild(g);
+    }
+    chipGroup('Effetti speciali / Preset', meta.effects, 'is-fx');
+    chipGroup('Difetti (Flaws)', meta.flaws, 'is-flaw');
+
+    if (meta.pointBuy) {
+      var pb = meta.pointBuy;
+      var pct = pb.budget > 0 ? Math.max(0, Math.min(100, Math.round((pb.used / pb.budget) * 100))) : 0;
+      var g2 = h('div', { class: 'sc-forge-details-group' });
+      g2.appendChild(h('div', { class: 'sc-forge-details-lbl', text: 'Budget Point-Buy' }));
+      g2.appendChild(h('div', { class: 'sc-forge-budget' + (pb.over ? ' is-over' : '') }, [
+        h('span', { class: 'sc-forge-budget-nums', text: pb.used + ' / ' + pb.budget + ' pt usati' }),
+        h('span', { class: 'sc-forge-budget-rem', text: pb.over ? ('⚠ Sforato di ' + Math.abs(pb.remaining) + ' pt') : ('Rimasti ' + pb.remaining + ' pt') })
+      ]));
+      g2.appendChild(h('div', { class: 'sc-forge-budget-bar' }, [
+        h('span', { class: 'sc-forge-budget-fill' + (pb.over ? ' is-over' : ''), style: 'width:' + (pb.over ? 100 : pct) + '%;' })
+      ]));
+      sec.appendChild(g2);
+    }
+    return sec;
+  }
+
   function scAppendDetailFooter(bodyEl, s, overlayEl) {
     if (!bodyEl || !s) return;
+    var forgeSec = scBuildForgeDetailsSection(s);
+    if (forgeSec) bodyEl.appendChild(forgeSec);
     if (s.notaMaster) {
       var nm = h('div', { class: 'sc-master-note', style: 'margin-top:1rem;' }, [
         h('b', { text: 'Nota del Master: ' }),
@@ -3321,4 +3650,8 @@
   window.scGetApprovedCatalogSpells = scGetApprovedCatalogSpells;
   window.scBuildCatalogCustomFooter = scBuildCatalogCustomFooter;
   window.scAppendDetailFooter = scAppendDetailFooter;
+  window.scDeriveSpellMeta = scDeriveSpellMeta;
+  window.scSpellDetailRows = scSpellDetailRows;
+  window.scDamageShortText = scDamageShortText;
+  window.scMaterialsText = function (s) { return scMaterialsText(s, scDeriveSpellMeta(s)); };
 })();

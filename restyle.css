@@ -4689,3 +4689,117 @@ body.rs-npc-dragging-active .rs-npc-camp-card {
     transition: none !important;
   }
 }
+/* ============================================================
+   INCANTESIMI FORGIATI — Danni/Guarigione & Dettagli Forgia
+   ============================================================ */
+.sc-detail-stat.is-dmg,
+.sc-detail-stat.is-heal {
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  border-left: 3px solid #e2725b;
+  background: rgba(226, 114, 91, 0.08);
+}
+.sc-detail-stat.is-heal {
+  border-left-color: #6fcf97;
+  background: rgba(111, 207, 151, 0.08);
+}
+.sc-detail-stat.is-dmg > div:last-child,
+.sc-detail-stat.is-heal > div:last-child {
+  font-weight: 700;
+  color: var(--text-strong) !important;
+}
+.sc-live-stat.sc-dmg-line .sc-live-stat-v {
+  color: #ffb4a2;
+  font-weight: 700;
+}
+.sc-live-stat.sc-dmg-line.is-heal .sc-live-stat-v {
+  color: #9be7b8;
+}
+.sc-forge-details {
+  margin-top: 1rem;
+  padding: 0.8rem 0.95rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-base);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.sc-forge-details-title {
+  font-family: 'Cinzel', serif;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.sc-forge-details-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 0.3rem;
+}
+.sc-forge-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+}
+.sc-forge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 12px;
+  line-height: 1.35;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+}
+.sc-forge-chip.is-fx { border-color: rgba(212, 175, 55, 0.35); }
+.sc-forge-chip.is-flaw { border-color: rgba(231, 76, 60, 0.35); }
+.sc-forge-chip-tier {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.sc-forge-chip-cost {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+.sc-forge-chip.is-flaw .sc-forge-chip-cost { color: #ff9d92; }
+.sc-forge-budget {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.75rem;
+  font-size: 13px;
+  color: var(--text-main);
+}
+.sc-forge-budget-nums { font-weight: 700; color: var(--text-strong); }
+.sc-forge-budget-rem { color: var(--text-muted); }
+.sc-forge-budget.is-over .sc-forge-budget-rem { color: #ff9d92; font-weight: 700; }
+.sc-forge-budget-bar {
+  margin-top: 0.35rem;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+.sc-forge-budget-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold-dim), var(--gold-bright));
+}
+.sc-forge-budget-fill.is-over { background: linear-gradient(90deg, #c0392b, #ff7b6b); }
+@media (max-width: 560px) {
+  #inc-detail-overlay [style*="grid-template-columns:1fr 1fr"] { grid-template-columns: 1fr !important; }
+}

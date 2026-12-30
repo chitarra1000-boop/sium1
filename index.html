@@ -5384,7 +5384,7 @@
   }
 
 </style>
-<link rel="stylesheet" href="restyle.css?v=rv3-20261229f">
+<link rel="stylesheet" href="restyle.css?v=rv3-20261230a">
 </head>
 <body>
 
@@ -20403,26 +20403,34 @@ function _openIncantesimoDetail(s) {
   hdr.appendChild(topRow);
   var tagRow = document.createElement('div'); tagRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:0.35rem;margin-top:0.75rem;';
   if (s._isCustomApproved) { var tfg = document.createElement('span'); tfg.style.cssText = 'font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--gold-bright,#f0cf65);background:rgba(212,175,55,0.14);border:1px solid var(--border-gold);padding:0.15rem 0.5rem;'; tfg.textContent = '⚜ FORGIATO' + (s.creatoDa ? ' · ' + s.creatoDa : ''); tagRow.appendChild(tfg); }
-  if (s.concentrazione) { var tc = document.createElement('span'); tc.style.cssText = 'font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#8bc4ff;border:1px solid rgba(139,196,255,0.4);padding:0.15rem 0.5rem;'; tc.textContent = 'CONCENTRAZIONE'; tagRow.appendChild(tc); }
-  if (s.rituale) { var tr2 = document.createElement('span'); tr2.style.cssText = 'font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#c8a8ff;border:1px solid rgba(200,168,255,0.4);padding:0.15rem 0.5rem;'; tr2.textContent = 'RITUALE'; tagRow.appendChild(tr2); }
+  var scMeta = (typeof window.scDeriveSpellMeta === 'function') ? window.scDeriveSpellMeta(s) : null;
+  var isConcTag = !!(s.concentrazione || (scMeta && scMeta.concentrazione));
+  var isRitTag = !!(s.rituale || (scMeta && scMeta.rituale));
+  if (isConcTag) { var tc = document.createElement('span'); tc.style.cssText = 'font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#8bc4ff;border:1px solid rgba(139,196,255,0.4);padding:0.15rem 0.5rem;'; tc.textContent = 'CONCENTRAZIONE'; tagRow.appendChild(tc); }
+  if (isRitTag) { var tr2 = document.createElement('span'); tr2.style.cssText = 'font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#c8a8ff;border:1px solid rgba(200,168,255,0.4);padding:0.15rem 0.5rem;'; tr2.textContent = 'RITUALE'; tagRow.appendChild(tr2); }
   if (s.classi && s.classi.length) { s.classi.forEach(function(c){ var tb=document.createElement('span'); tb.style.cssText='font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-muted);border:1px solid var(--border-subtle);padding:0.1rem 0.45rem;'; tb.textContent=c; tagRow.appendChild(tb); }); }
   if (tagRow.children.length) hdr.appendChild(tagRow);
   panel.appendChild(hdr);
   // Body
   var body2 = document.createElement('div'); body2.style.cssText = 'padding:1.25rem 1.5rem;';
   var statGrid = document.createElement('div'); statGrid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:0.6rem 2rem;margin-bottom:1.25rem;';
-  function statCell(lbl, val) {
+  function statCell(lbl, val, full, extraCls) {
     if (!val) return;
-    var d=document.createElement('div'); var l=document.createElement('div'); l.style.cssText='font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-muted);margin-bottom:0.15rem;'; l.textContent=lbl;
+    var d=document.createElement('div'); if (full) d.style.cssText='grid-column:1/-1;'; if (extraCls) d.className='sc-detail-cell '+extraCls;
+    var l=document.createElement('div'); l.style.cssText='font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-muted);margin-bottom:0.15rem;'; l.textContent=lbl;
     var v=document.createElement('div'); v.style.cssText='font-size:14px;color:var(--text-primary);'; v.textContent=String(val);
     d.appendChild(l); d.appendChild(v); statGrid.appendChild(d);
   }
   statCell('Gittata', s.gittata); statCell('Tempo di Lancio', s.tempoDiLancio); statCell('Durata', s.durata);
   if (s.componenti && s.componenti.length) statCell('Componenti', s.componenti.join(', '));
-  if (s.valMateria) {
+  if (typeof window.scSpellDetailRows === 'function') {
+    window.scSpellDetailRows(s).forEach(function(r){ statCell(r.label, r.value, !!r.full, r.cls ? 'sc-detail-stat ' + r.cls : ''); });
+  }
+  var matTxt = (typeof window.scMaterialsText === 'function') ? window.scMaterialsText(s) : (s.valMateria ? s.valMateria + (s.consumaMateria ? ' (consumato)' : '') : '');
+  if (matTxt) {
     var matD=document.createElement('div'); matD.style.cssText='grid-column:1/-1;';
     var ml=document.createElement('div'); ml.style.cssText='font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-muted);margin-bottom:0.15rem;'; ml.textContent='Materiali';
-    var mv=document.createElement('div'); mv.style.cssText='font-size:14px;color:var(--text-primary);font-style:italic;'; mv.textContent=s.valMateria+(s.consumaMateria?' (consumato)':'');
+    var mv=document.createElement('div'); mv.style.cssText='font-size:14px;color:var(--text-primary);font-style:italic;'; mv.textContent=matTxt;
     matD.appendChild(ml); matD.appendChild(mv); statGrid.appendChild(matD);
   }
   if (statGrid.children.length) body2.appendChild(statGrid);
@@ -20508,6 +20516,10 @@ function renderIncantatesimoCard(s) {
   statLine('Gittata', s.gittata);
   statLine('Tempo di lancio', s.tempoDiLancio);
   statLine('Durata', s.durata);
+  if (s._isCustomApproved && typeof window.scDamageShortText === 'function') {
+    var cdm = window.scDamageShortText(s);
+    if (cdm) statLine(cdm.label, cdm.text);
+  }
   if (s.valMateria) statLine('Materiali', s.valMateria + (s.consumaMateria ? ' (consumato)' : ''));
   card.appendChild(body);
 
@@ -27372,8 +27384,8 @@ function renderArchivio() {
   return wrap;
 }
 </script>
-<script src="restyle.js?v=rv3-20261229d"></script>
-<script src="spellcrafting.js?v=rv3-20261229d"></script>
+<script src="restyle.js?v=rv3-20261230a"></script>
+<script src="spellcrafting.js?v=rv3-20261230a"></script>
 <script src="familiars.js?v=rv3-20261229f"></script>
 <script src="brancalonia.js?v=rv3-20261217"></script>
 <script src="sw5e.js?v=rv3-20261217"></script>
